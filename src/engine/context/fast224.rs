@@ -4,6 +4,9 @@
 use rayon::prelude::*;
 use std::arch::x86_64::*;
 
+#[path = "select228.rs"]
+mod select228;
+
 const TOP: usize = 512;
 const WIDTH: usize = 128;
 type Query = [f32; 4 * WIDTH];
@@ -25,6 +28,11 @@ fn rank(score: f32, id: usize) -> u64 {
 fn finish(mut ranks: Vec<u64>, len: usize) -> Vec<usize> {
     debug_assert_eq!(ranks.len(), len / 4);
     debug_assert!(ranks.len() > TOP);
+    best_ids(&mut ranks, len)
+}
+
+fn best_ids(ranks: &mut [u64], len: usize) -> Vec<usize> {
+    debug_assert!(ranks.len() > TOP);
     // Unique keys allow the integer partition loop to compare a single
     // machine word, without any float conversions or a tie branch.
     let (best, _, _) = ranks.select_nth_unstable(TOP);
@@ -43,6 +51,13 @@ fn finish(mut ranks: Vec<u64>, len: usize) -> Vec<usize> {
 }
 
 pub(super) fn one(q: &[f32], pools: &[f32], len: usize) -> Vec<usize> {
+    if len / 4 <= 65536 && select228::selected() {
+        return select228::one(q, pools, len);
+    }
+    one224(q, pools, len)
+}
+
+fn one224(q: &[f32], pools: &[f32], len: usize) -> Vec<usize> {
     assert!(is_x86_feature_detected!("avx2"));
     let q: &Query = q.try_into().unwrap();
     let keys = pools[..len / 4 * WIDTH].as_chunks::<WIDTH>().0;

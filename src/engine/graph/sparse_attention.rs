@@ -140,6 +140,33 @@ pub(super) fn select_pending(
 ) -> Result<usize> {
     use rayon::prelude::*;
     ensure!(mode != BatchMode::Off && (2..=16).contains(&rows.len()) && prepared.is_empty());
+    let (pools, ranked) = visible_pools(rows, pools, start, top_k)?;
+    let top = top_k / POOL;
+    let selections: Vec<Vec<usize>> = match mode {
+        BatchMode::Rows => rows
+            .par_iter()
+            .enumerate()
+            .map(|(j, row)| row.select(pools, start + j + 1, top))
+            .collect(),
+        BatchMode::Shared => {
+            let queries: Vec<_> = rows.iter().map(|r| r.index_q.as_slice()).collect();
+            context::select_batch(&queries, pools, INDEX, POOL, top, start + 1)
+        }
+        BatchMode::Off => unreachable!(),
+    };
+    ensure!(selections.len() == rows.len(), "incomplete QSA selection");
+    for (j, (row, selected)) in rows.drain(..).zip(selections).enumerate() {
+        prepared.push(PreparedRow::new(start + j, row.query, row.gate, selected)?);
+    }
+    Ok(ranked)
+}
+
+fn visible_pools<'a>(
+    rows: &[IndexedRow],
+    pools: &'a [f32],
+    start: usize,
+    top_k: usize,
+) -> Result<(&'a [f32], usize)> {
     let end = start
         .checked_add(rows.len())
         .context("QSA length overflow")?;
@@ -157,22 +184,31 @@ pub(super) fn select_pending(
         );
         ranked += usize::from(sparse);
     }
-    let selections: Vec<Vec<usize>> = match mode {
-        BatchMode::Rows => rows
-            .par_iter()
-            .enumerate()
-            .map(|(j, row)| row.select(pools, start + j + 1, top))
-            .collect(),
-        BatchMode::Shared => {
-            let queries: Vec<_> = rows.iter().map(|r| r.index_q.as_slice()).collect();
-            context::select_batch(&queries, pools, INDEX, POOL, top, start + 1)
-        }
-        BatchMode::Off => unreachable!(),
-    };
-    ensure!(selections.len() == rows.len(), "incomplete QSA selection");
-    for (j, (row, selected)) in rows.drain(..).zip(selections).enumerate() {
-        prepared.push(PreparedRow::new(start + j, row.query, row.gate, selected)?);
-    }
+    Ok((pools, ranked))
+}
+
+// Dispatch each query's attention as soon as its own block selection is
+// known. The CPU joins the group only once before the next GPU segment.
+pub(super) fn select_and_apply(
+    rows: &mut Vec<IndexedRow>,
+    pools: &[f32],
+    start: usize,
+    top_k: usize,
+    keys: &Kv,
+    values: &Kv,
+    dst: &mut [f32],
+) -> Result<usize> {
+    use rayon::prelude::*;
+    ensure!((2..=16).contains(&rows.len()) && dst.len() == rows.len() * QUERY);
+    let (visible, ranked) = visible_pools(rows, pools, start, top_k)?;
+    rows.par_drain(..)
+        .zip_eq(dst.par_chunks_exact_mut(QUERY))
+        .enumerate()
+        .try_for_each(|(j, (row, out))| -> Result<()> {
+            let q = row.immediate(visible, start + j, top_k)?;
+            q.apply(keys, values, out);
+            Ok(())
+        })?;
     Ok(ranked)
 }
 
@@ -354,6 +390,36 @@ mod tests {
                     index_q: if j < 4 { vec![] } else { vec![1.; INDEX * 4] },
                 })
                 .collect::<Vec<_>>();
+            if mode == BatchMode::Rows {
+                let mut copy: Vec<_> = indexed
+                    .iter()
+                    .map(|r| IndexedRow {
+                        query: r.query.clone(),
+                        gate: r.gate.clone(),
+                        index_q: r.index_q.clone(),
+                    })
+                    .collect();
+                let mut fused = vec![f32::NAN; n * QUERY];
+                assert_eq!(
+                    select_and_apply(
+                        &mut copy,
+                        &pools,
+                        start,
+                        32 * POOL,
+                        &keys,
+                        &values,
+                        &mut fused
+                    )?,
+                    12
+                );
+                assert!(copy.is_empty());
+                assert!(
+                    fused
+                        .iter()
+                        .zip(&expected)
+                        .all(|(a, b)| a.to_bits() == b.to_bits())
+                );
+            }
             let mut ready = Vec::new();
             let ranked = select_pending(mode, &mut indexed, &mut ready, &pools, start, 32 * POOL)?;
             assert_eq!(ranked, 12);

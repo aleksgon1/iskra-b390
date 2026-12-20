@@ -180,6 +180,10 @@ pub(crate) struct State {
 }
 
 pub struct Qwen4Exec {
+    #[cfg(feature = "vulkan")]
+    pending228: Option<cache::warm228::Pending>,
+    #[cfg(feature = "vulkan")]
+    bg_read228: Option<f64>,
     mtp_residual: Vec<f32>,
     verify_rows: Option<Vec<Vec<f32>>>,
     #[cfg(feature = "vulkan")]
@@ -446,6 +450,10 @@ impl Qwen4Exec {
             }
         }
         Ok(Self {
+            #[cfg(feature = "vulkan")]
+            pending228: None,
+            #[cfg(feature = "vulkan")]
+            bg_read228: None,
             mtp_residual: Vec::new(),
             verify_rows: None,
             #[cfg(feature = "vulkan")]

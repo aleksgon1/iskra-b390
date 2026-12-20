@@ -1,6 +1,78 @@
 //! Sample power immediately before and after each timed answer.
 use serde_json::Value;
 
+// Ask Windows for HighQoS on this process only, never change the system plan.
+// https://learn.microsoft.com/windows/win32/api/processthreadsapi/nf-processthreadsapi-setprocessinformation
+#[cfg(windows)]
+static HIGH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(any(windows, test))]
+fn on_mains(requested: bool, status: &Value) -> bool {
+    requested && status["ac"] == true && status["saver"] == false
+}
+
+#[cfg(windows)]
+pub fn refresh() -> bool {
+    use std::{ffi::c_void, sync::atomic::Ordering::Relaxed};
+    let enabled = std::env::var_os("ISKRA_QOS229").is_some_and(|v| v == "1");
+    let want = on_mains(enabled, &read());
+    if HIGH.load(Relaxed) == want {
+        return want;
+    }
+    #[repr(C)]
+    struct State {
+        version: u32,
+        control: u32,
+        state: u32,
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> *mut c_void;
+        fn SetProcessInformation(p: *mut c_void, kind: i32, info: *const State, len: u32) -> i32;
+    }
+    const POWER_THROTTLING: i32 = 4;
+    const EXECUTION_SPEED: u32 = 1;
+    let policy = State {
+        version: 1,
+        control: if want { EXECUTION_SPEED } else { 0 },
+        state: 0,
+    };
+    // SAFETY: current process pseudo-handle, documented class and exact C layout.
+    // Only the execution-speed flag is requested. Zero control restores defaults.
+    if unsafe {
+        SetProcessInformation(
+            GetCurrentProcess(),
+            POWER_THROTTLING,
+            &policy,
+            size_of::<State>() as u32,
+        )
+    } != 0
+    {
+        HIGH.store(want, Relaxed);
+    }
+    HIGH.load(Relaxed)
+}
+
+#[cfg(not(windows))]
+pub fn refresh() -> bool {
+    false
+}
+
+#[test]
+fn qos_only_when_explicit_and_on_ac() {
+    assert!(on_mains(true, &sample(1, 80, 0)));
+    for status in [
+        Value::Null,
+        sample(0, 80, 0),
+        sample(1, 80, 1),
+        sample(255, 80, 0),
+        sample(1, 80, 255),
+    ] {
+        assert!(!on_mains(true, &status));
+    }
+    assert!(!on_mains(false, &sample(1, 100, 0)));
+}
+
 // https://learn.microsoft.com/windows/win32/api/realtimeapiset/nf-realtimeapiset-queryunbiasedinterrupttime
 // The diagnostic clock excludes sleep. It never replaces wall time in TPS.
 #[cfg(windows)]

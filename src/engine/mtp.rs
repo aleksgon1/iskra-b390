@@ -394,6 +394,10 @@ impl Draft {
         // full executor first would reload all 40 layers' scalar weights and
         // allocate their recurrent matrices on every first proposal.
         let net = Qwen4Exec {
+            #[cfg(feature = "vulkan")]
+            pending228: None,
+            #[cfg(feature = "vulkan")]
+            bg_read228: None,
             g: Arc::clone(g),
             layers: vec![layer],
             tok_embd: Mat {
@@ -978,6 +982,10 @@ impl Speculator {
                 #[cfg(feature = "vulkan")]
                 auto: (resident && auto::enabled()).then(|| {
                     let mut p = auto::Policy::runtime();
+                    p.request228(
+                        crate::device::long224(),
+                        std::env::var("ISKRA_MTP228").ok().as_deref(),
+                    );
                     if let Some(trial) = model
                         .gpu
                         .as_ref()
@@ -1067,6 +1075,13 @@ impl Speculator {
                 "draft_step_ms":policy.draft_ms,
                 "target_ms":(0..=c.limit).map(|n|policy.target_ms(n)).collect::<Vec<_>>(),
             });
+            if policy.mode228() != 0 {
+                report["auto"]["sparse228"] = serde_json::json!({
+                    "mode":policy.mode228(), "rounds":policy.rounds228,
+                    "suppressed_pauses":policy.suppressed228,
+                    "samples_above_old_cap":policy.slow_samples228,
+                });
+            }
             return report;
         }
         report
@@ -1084,6 +1099,10 @@ impl Speculator {
     ) -> Result<Vec<u32>, EngineError> {
         #[cfg(feature = "vulkan")]
         let sparse = self.ctrl.limit > 0 && model.begin_sparse_mtp();
+        #[cfg(feature = "vulkan")]
+        if let Some(policy) = &mut self.ctrl.auto {
+            policy.enter228(sparse);
+        }
         #[cfg(feature = "vulkan")]
         if !sparse
             && model.history().len() >= DRAFT_CTX

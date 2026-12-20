@@ -1,5 +1,5 @@
 #requires -Version 7.0
-# Iskra Long g227, Qwen4 UD-IQ4_XS, Intel Arc B390.
+# Iskra Long g229, Qwen4 UD-IQ4_XS, Intel Arc B390.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Document,
@@ -10,6 +10,8 @@ param(
     [ValidateRange(2,20)][int]$Layers=16,
     [ValidateSet('direct','buffered','mapped')][string]$ReadMode='buffered',
     [switch]$NoReadAhead,
+    [switch]$SystemQoS,
+    [switch]$G227,
     [switch]$Baseline,
     [switch]$Shared,
     [switch]$Serial,
@@ -19,7 +21,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $dist=$PSScriptRoot
-$exe=Join-Path $dist 'dist/long227.exe'
+$exe=Join-Path $dist 'dist/long229.exe'
 $shader=Join-Path $dist 'dist/kernels'
 if(!(Test-Path -LiteralPath $exe -PathType Leaf) -or !(Test-Path -LiteralPath "$dist/build.json" -PathType Leaf)){
     throw 'Сначала запустите ./build.ps1 или распакуйте готовую сборку из GitHub Releases.'
@@ -62,7 +64,14 @@ if($PSBoundParameters.ContainsKey('Cache')){
 }
 
 if($Baseline){$ReadMode='mapped';$Shared=$true;$Serial=$true;$Classic=$true;$NoReadAhead=$true}
+$fast= !$G227 -and !$Baseline
 $settings=@{
+    ISKRA_QOS229=if($fast -and !$SystemQoS){'1'}else{'0'}
+    ISKRA_OPEN228=if($fast -and !$NoReadAhead){'1'}else{'0'}
+    ISKRA_SELECT228=if($fast){'1'}else{'0'}
+    ISKRA_MTP228=if($fast){'1'}else{'0'}
+    ISKRA_FUSE229=if($fast){'1'}else{'0'}
+    ISKRA_SPLIT229=if($fast){'1'}else{'0'}
     ISKRA_AHEAD227=if($NoReadAhead){'0'}else{'1'}
     ISKRA_RESTORE224=$null
     ISKRA_LONG224='1'
@@ -127,7 +136,7 @@ try{
     if($Cache){$opt+=@('--prefix-cache',$Cache)}
     if($Question){$opt+=@("--prompt=$Question")}
     if($Benchmark){& $exe bench @opt --token-ids}else{& $exe chat @opt}
-    if($LASTEXITCODE){throw "Ошибка Iskra-Long-g227, код $LASTEXITCODE"}
+    if($LASTEXITCODE){throw "Ошибка Iskra-Long-g229, код $LASTEXITCODE"}
 }finally{
     foreach($key in $old.Keys){
         [Environment]::SetEnvironmentVariable($key,($old[$key] ?? [System.Management.Automation.Language.NullString]::Value),'Process')

@@ -3,18 +3,18 @@
 param([switch]$FilesOnly)
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
-$exe=Join-Path $PSScriptRoot 'dist/long227.exe'
+$exe=Join-Path $PSScriptRoot 'dist/long229.exe'
 $manifest=Join-Path $PSScriptRoot 'dist/modules.sha256'
 $kernels=Join-Path $PSScriptRoot 'dist/kernels'
 $build=Get-Content -LiteralPath "$PSScriptRoot/build.json" -Raw -Encoding utf8 | ConvertFrom-Json
-if($build.Build -cne 'g227' -or $build.Count -ne 227 -or
+if($build.Build -cne 'g229' -or $build.Count -ne 227 -or
    (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -cne $build.Engine -or
    (Get-FileHash -LiteralPath $manifest -Algorithm SHA256).Hash -cne $build.Shader){
     throw 'Версия, хэш программы или хэш списка модулей не совпадает с build.json.'
 }
 $entries=@(Get-Content -LiteralPath $manifest -Encoding utf8)
 $files=@(Get-ChildItem -LiteralPath $kernels -Force)
-if($entries.Count -ne 227 -or $files.Count -ne 227){throw 'Сборка g227 должна содержать 227 модулей SPIR-V.'}
+if($entries.Count -ne 227 -or $files.Count -ne 227){throw 'Сборка g229 должна содержать 227 модулей SPIR-V.'}
 $seen=@{}
 foreach($entry in $entries){
     if($entry -cnotmatch '^([0-9A-F]{64})  ([A-Za-z0-9_]+\.spv)$'){throw 'Некорректная строка в modules.sha256.'}
@@ -35,4 +35,4 @@ foreach($file in $files){
 if($seen.Count){throw 'Часть модулей из списка отсутствует.'}
 if($FilesOnly){return $build.Shader}
 
-Write-Host "Проверены long227.exe и $($files.Count) модулей SPIR-V."
+Write-Host "Проверены long229.exe и $($files.Count) модулей SPIR-V."

@@ -15,6 +15,8 @@ use std::{
 const MAGIC: &[u8; 8] = b"ISKRA\0\x01\0";
 const BUFFER: usize = 512 * 1024;
 mod ahead227;
+#[cfg(feature = "vulkan")]
+pub(super) mod warm228;
 
 struct Checked<T> {
     inner: T,
@@ -602,6 +604,24 @@ impl Qwen4Exec {
         skip_wrong_mode: bool,
         _graph_end: Option<usize>,
     ) -> Result<Option<usize>> {
+        #[cfg(feature = "vulkan")]
+        if let Some(end) = _graph_end
+            && let Some(pending) = self.pending228.take()
+        {
+            ensure!(ids.len() <= self.max_ctx && self.rope_delta == 0 && self.history().is_empty());
+            let (data, seconds) = pending.finish(path, model_id(&self.g.path, mode)?, ids)?;
+            // The candidate already owns all restored pages. Only space for
+            // not-yet-evaluated rows must be charged at this point.
+            if !self.keep_sparse(end.saturating_sub(ids.len()))
+                || crate::device::available_mib()
+                    .is_none_or(|free| free < graph_read_mib(ids.len(), end, true))
+            {
+                return Ok(None);
+            }
+            self.bg_read228 = Some(seconds);
+            eprintln!("Снимок прочитан параллельно с подготовкой Arc за {seconds:.3} с");
+            return self.publish_restored(data);
+        }
         let file = match File::open(path) {
             Ok(f) => f,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Some(0)),
@@ -657,6 +677,10 @@ impl Qwen4Exec {
                 return Ok(None);
             }
         }
+        self.publish_restored(data)
+    }
+
+    fn publish_restored(&mut self, data: Restored) -> Result<Option<usize>> {
         // Publish in-memory state only after checking the entire trailer.
         #[cfg(feature = "vulkan")]
         {

@@ -149,6 +149,13 @@ pub(super) struct Policy {
     gain_ms: f64,
     pub(super) checked: usize,
     pub(super) pauses: usize,
+    // Long-context tuning applies only while the full sparse graph is live.
+    requested228: u8,
+    sparse228: u8,
+    misses228: usize,
+    pub(super) rounds228: usize,
+    pub(super) suppressed228: usize,
+    pub(super) slow_samples228: usize,
 }
 
 impl Default for Policy {
@@ -169,11 +176,40 @@ impl Default for Policy {
             gain_ms: 0.,
             checked: 0,
             pauses: 0,
+            requested228: 0,
+            sparse228: 0,
+            misses228: 0,
+            rounds228: 0,
+            suppressed228: 0,
+            slow_samples228: 0,
         }
     }
 }
 
 impl Policy {
+    pub(super) fn request228(&mut self, long: bool, value: Option<&str>) {
+        self.requested228 = match (long, value) {
+            (true, Some("1")) => 1,
+            (true, Some("2")) => 2,
+            _ => 0,
+        };
+    }
+
+    pub(super) fn mode228(&self) -> u8 {
+        self.requested228
+    }
+
+    pub(super) fn enter228(&mut self, sparse: bool) {
+        let mode = if sparse { self.requested228 } else { 0 };
+        if self.sparse228 != mode {
+            self.sparse228 = mode;
+            self.gain_ms = 0.;
+            self.scale = 1.;
+            self.width_scale.fill(1.);
+            self.misses228 = 0;
+        }
+    }
+
     pub(super) fn runtime() -> Self {
         if let Some(minimum) = crate::tuning::setting("ISKRA_MTP_REACH")
             .and_then(|v| v.parse::<u8>().ok())
@@ -202,7 +238,16 @@ impl Policy {
     }
 
     pub(super) fn observe_target(&mut self, n: usize, seconds: f64) {
-        let ratio = (seconds * 1000. / self.base_ms[n]).clamp(0.6, 1.8);
+        // A sparse pass may include host QSA and expert reads. Keep the
+        // original cap for dense workloads, but track these real costs.
+        let sample = seconds * 1000. / self.base_ms[n];
+        let cap = if self.sparse228 > 0 {
+            self.slow_samples228 += usize::from(sample > 1.8);
+            8.
+        } else {
+            1.8
+        };
+        let ratio = sample.clamp(0.6, cap);
         self.scale += 0.12 * (ratio - self.scale);
         self.width_scale[n] += 0.2 * (ratio - self.width_scale[n]);
     }
@@ -319,6 +364,25 @@ impl Policy {
         }
         let gain = base * (1 + accepted) as f64 - elapsed_ms;
         self.gain_ms = 0.75 * self.gain_ms + gain.clamp(-base, base);
+        if self.sparse228 > 0 {
+            self.rounds228 += 1;
+            // An omitted link never reached verification and is not a miss.
+            self.misses228 = if accepted == 0 && checked > 0 {
+                self.misses228.saturating_add(1)
+            } else {
+                0
+            };
+            if accepted == 0 && self.gain_ms < -0.6 * base {
+                if self.sparse228 == 1 && self.misses228 >= 3 {
+                    self.pauses += 1;
+                    self.misses228 = 0;
+                    self.gain_ms *= 0.5;
+                    return 1;
+                }
+                self.suppressed228 += 1;
+            }
+            return 0;
+        }
         if accepted == 0 && self.gain_ms < -0.6 * base {
             self.pauses += 1;
             self.gain_ms *= 0.5;
@@ -332,6 +396,49 @@ impl Policy {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sparse228_calibrates_only_with_both_long_and_sparse() {
+        for (long, sparse, mode, cap) in [
+            (false, true, "1", 1.8),
+            (true, false, "2", 1.8),
+            (true, true, "0", 1.8),
+            (true, true, "1", 8.0),
+            (true, true, "2", 8.0),
+        ] {
+            let mut p = Policy::default();
+            p.request228(long, Some(mode));
+            p.enter228(sparse);
+            for _ in 0..300 {
+                p.observe_target(0, 1.0);
+            }
+            assert!((p.target_ms(0) / TARGET[0] - cap).abs() < 1e-6);
+            if cap > 1.8 {
+                assert_eq!(p.slow_samples228, 300);
+                p.enter228(false);
+                assert_eq!(p.target_ms(0), TARGET[0]);
+            } else {
+                assert_eq!(p.slow_samples228, 0);
+            }
+        }
+    }
+
+    #[test]
+    fn sparse228_pauses_only_after_consecutive_verified_misses() {
+        for (mode, pause) in [("1", 1), ("2", 0)] {
+            let mut p = Policy::default();
+            p.request228(true, Some(mode));
+            p.enter228(true);
+            for (n, accepted) in [(1, 0), (1, 0), (1, 1), (1, 0), (0, 0), (1, 0), (1, 0)] {
+                assert_eq!(p.complete(n, accepted, 1, 0.005, 0.7), 0);
+            }
+            assert_eq!(p.complete(1, 0, 1, 0.005, 0.7), pause);
+            assert_eq!(p.pauses, pause);
+            assert_eq!(p.checked, 7);
+            assert_eq!(p.rounds228, 8);
+            assert!(p.suppressed228 > 0);
+        }
+    }
 
     #[test]
     fn reach_policy_limits_depth_and_resets_on_each_first_link() {

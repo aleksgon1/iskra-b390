@@ -13,6 +13,7 @@ pub(super) struct Sparse {
     tuned: Option<TunedSparse>,
     layers: Vec<usize>,
     parallel_qsa: bool,
+    fuse_rows229: bool,
     batch_qsa: BatchMode,
     batch_stats: BatchStats,
     q_index: Slot,
@@ -243,6 +244,7 @@ impl Sparse {
             tuned: sources.map(TunedSparse::new),
             layers,
             parallel_qsa: std::env::var_os("ISKRA_PARALLEL_QSA").is_none_or(|v| v != "0"),
+            fuse_rows229: std::env::var_os("ISKRA_FUSE229").is_some_and(|v| v == "1"),
             batch_qsa: match std::env::var("ISKRA_BATCH_QSA").as_deref() {
                 Err(_) | Ok("0") => BatchMode::Off,
                 Ok("1") => BatchMode::Rows,
@@ -335,7 +337,18 @@ impl Sparse {
                     prepared.apply(&m.st.kv_k[layer], &m.st.kv_v[layer], row);
                 }
             }
-            if parallel {
+            if parallel && self.batch_qsa == BatchMode::Rows && self.fuse_rows229 {
+                let ranked = sparse_attention::select_and_apply(
+                    &mut indexed,
+                    &m.st.idx_p[layer],
+                    pos,
+                    m.idx_top_k,
+                    &m.st.kv_k[layer],
+                    &m.st.kv_v[layer],
+                    attention,
+                )?;
+                self.batch_stats.record(decode, ranked);
+            } else if parallel {
                 if defer {
                     let ranked = sparse_attention::select_pending(
                         self.batch_qsa,
@@ -389,6 +402,7 @@ impl Sparse {
             stats["pipeline224"] = pair.metrics();
         }
         stats["batch_qsa"] = (self.batch_qsa as u8).into();
+        stats["fuse_rows229"] = self.fuse_rows229.into();
         stats["skipped_heads"] = self.skipped_heads.into();
         stats["prefix16"] = self.prefix16.into();
         stats["batch_qsa_prompt_batches"] = self.batch_stats.prompt_batches.into();

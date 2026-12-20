@@ -253,6 +253,9 @@ fn main() -> Result<()> {
             && args.mtp <= if args.graph { 7 } else { 5 },
         "Проверь --threads, --ctx, --chunk и --max-tokens"
     );
+    if power::refresh() {
+        eprintln!("Iskra · Windows HighQoS · питание от сети");
+    }
     rayon::ThreadPoolBuilder::new()
         .num_threads(args.threads)
         .stack_size(8 * 1024 * 1024)
@@ -298,6 +301,17 @@ fn execute(mut args: Cli) -> Result<()> {
         "--document требует шаблон чата"
     );
     let mut session = Qwen4Exec::new(model.gguf(), args.ctx)?;
+    #[cfg(feature = "vulkan")]
+    if args.gpu
+        && args.graph
+        && args.elastic
+        && args.graph_input
+        && document.is_some()
+        && args.b390 == Some(tuning::Profile::Chat)
+        && let Some(path) = args.prefix_cache.as_deref()
+    {
+        session.begin_restore228(path)?;
+    }
     #[cfg(not(feature = "vulkan"))]
     ensure!(!args.gpu, "Эта сборка поддерживает только CPU");
     #[cfg(feature = "vulkan")]
@@ -723,8 +737,10 @@ fn generate(
         args.max_tokens,
         args.ctx
     );
+    let high_qos = power::refresh();
     // Gated DeltaNet has a recurrent state. An edit invalidates it even if
-    // most KV pages match. Only a strict extension can reuse this session.
+    // the stored prefix has many KV pages in common.
+    // Only a strict extension can reuse this session.
     if !ids.starts_with(session.history()) || ids.len() == session.history().len() {
         session.reset();
     } else if !session.history().is_empty() {
@@ -738,10 +754,6 @@ fn generate(
         session.history().len(),
     )
     .filter(|_| std::env::var_os("ISKRA_GRAPH_PREFIX").is_some_and(|x| x == "1"));
-    #[cfg(feature = "vulkan")]
-    if prefix_end.is_none() {
-        session.prepare_draft_memory(ids.len());
-    }
     #[cfg(feature = "vulkan")]
     let capture = args.graph && args.mtp > 0 && ids.len() < 2048;
     let mut cache_s = 0.;
@@ -762,6 +774,14 @@ fn generate(
         ]
         .into_iter()
         .all(|k| std::env::var_os(k).is_some_and(|s| s == "1"));
+    #[cfg(feature = "vulkan")]
+    let graph_doc = document_tile(ids.len(), boundary).filter(|_| doc_mode);
+    #[cfg(feature = "vulkan")]
+    let defer_draft = prefix_end.is_none() && session.keep_pending228(graph_doc.is_some());
+    #[cfg(feature = "vulkan")]
+    if prefix_end.is_none() && !defer_draft {
+        session.prepare_draft_memory(ids.len());
+    }
     #[cfg(feature = "vulkan")]
     let mut doc_processed = 0usize;
     #[cfg(feature = "vulkan")]
@@ -790,8 +810,6 @@ fn generate(
             args.graph,
             std::env::var_os("OCAK_CPU_Q8")
         );
-        #[cfg(feature = "vulkan")]
-        let graph_doc = document_tile(ids.len(), boundary).filter(|_| doc_mode);
         #[cfg(not(feature = "vulkan"))]
         let graph_doc: Option<usize> = None;
         #[cfg(feature = "vulkan")]
@@ -868,6 +886,16 @@ fn generate(
     }
     #[cfg(not(feature = "vulkan"))]
     let doc_processed = 0;
+    #[cfg(feature = "vulkan")]
+    if defer_draft {
+        // The worker has already allocated the cached rows. Recheck the
+        // real remainder after admission to avoid charging those rows twice.
+        ensure!(
+            !session.has_pending228(),
+            "Нет подходящего префикса документа"
+        );
+        session.prepare_draft_memory(ids.len());
+    }
     let reused = session.history().len() - saved.max(doc_processed);
     let mut output = Vec::new();
     let mut printed = 0;
@@ -1017,6 +1045,7 @@ fn generate(
     // Only visible output tokens after the first count. Time includes any EOS step.
     let passes = output.len().saturating_sub(1);
     let mut metrics = serde_json::json!({
+        "windows_high_qos":high_qos,
         "b390":args.b390.map(tuning::Profile::name),
         "version":env!("CARGO_PKG_VERSION"),"ctx":args.ctx,"input":ids.len(),"reused":reused,"generated":output.len(),"stop":stop,
         "ttft_s":first.map(|f|(f-start).as_secs_f64()),"total_s":(finish-start).as_secs_f64(),
@@ -1033,6 +1062,9 @@ fn generate(
     #[cfg(feature = "vulkan")]
     if doc_cache {
         metrics["graph_document"] = true.into();
+        if let Some(seconds) = session.take_bg_read228() {
+            metrics["cache_background_s"] = seconds.into();
+        }
         metrics["graph_document_processed"] = doc_processed.into();
     }
     #[cfg(feature = "vulkan")]

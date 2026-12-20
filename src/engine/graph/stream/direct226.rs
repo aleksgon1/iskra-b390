@@ -11,6 +11,7 @@ struct Part {
 }
 pub(super) struct Reads {
     layers: Vec<[Part; 3]>,
+    split229: bool,
     hits: u64,
     fallback: u64,
 }
@@ -47,6 +48,9 @@ impl Reads {
         }
         Ok(Some(Self {
             layers: tables,
+            split229: workers >= 8
+                && std::env::var_os("ISKRA_SPLIT229").is_some_and(|s| s == "1")
+                && !std::env::var_os("ISKRA_UNBUFFERED226").is_some_and(|s| s == "1"),
             hits: 0,
             fallback: 0,
         }))
@@ -56,7 +60,7 @@ impl Reads {
         self.fallback = 0;
     }
     pub(super) fn stats(&self) -> serde_json::Value {
-        serde_json::json!({"loaded":self.hits,"fallback":self.fallback})
+        serde_json::json!({"loaded":self.hits,"fallback":self.fallback,"split229":self.split229})
     }
     pub(super) fn upload(
         &mut self,
@@ -65,7 +69,18 @@ impl Reads {
         sources: &[Option<usize>],
         misses: usize,
     ) -> Result<bool> {
-        let mut jobs = Vec::with_capacity(3 * misses);
+        // One routed expert has only three tensors. Partition small fills
+        // across independent buffered cursors. Each slice has one writer.
+        let parts = if self.split229 {
+            match misses {
+                1 => 4,
+                2 => 2,
+                _ => 1,
+            }
+        } else {
+            1
+        };
+        let mut jobs = Vec::with_capacity(3 * misses * parts);
         for (part, dst) in self.layers[layer].iter().zip(out) {
             ensure!(dst.len() == part.unit * sources.len());
             for (chunk, id) in dst.chunks_exact_mut(part.unit).zip(sources) {
@@ -75,11 +90,21 @@ impl Reads {
                         .start
                         .checked_add((id * part.unit) as u64)
                         .context("expert offset overflow")?;
-                    jobs.push((&part.file, offset, chunk));
+                    let width = part.unit / parts;
+                    ensure!(width > 0 && width * parts == part.unit);
+                    for (j, out) in chunk.chunks_exact_mut(width).enumerate() {
+                        jobs.push((
+                            &part.file,
+                            offset
+                                .checked_add((j * width) as u64)
+                                .context("expert part offset")?,
+                            out,
+                        ));
+                    }
                 }
             }
         }
-        ensure!(jobs.len() == 3 * misses);
+        ensure!(jobs.len() == 3 * misses * parts);
         let ok = jobs
             .into_par_iter()
             .try_for_each(|(f, pos, dst)| f.read(pos, dst))
