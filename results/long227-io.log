@@ -1,0 +1,8 @@
+    Finished `release` profile [optimized] target(s) in 0.17s
+     Running unittests src\main.rs (.local/target-stable219\release\build\iskra/72b9a88b934247d7\out\long227-72b9a88b934247d7.exe)
+
+running 2 tests
+test gpu::file_read::tests::expert226_buffered_guards_bounds_and_concurrent_positions ... ok
+test gpu::file_read::tests::expert226_staging_matches_unaligned_and_multichunk_tails ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 214 filtered out; finished in 0.01s

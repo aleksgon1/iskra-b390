@@ -1,0 +1,223 @@
+   Compiling iskra v0.5.10-dev (iskra-b390)
+    Finished `release` profile [optimized] target(s) in 43.43s
+     Running unittests src\main.rs (.local/target-stable219\release\build\iskra/72b9a88b934247d7\out\long227-72b9a88b934247d7.exe)
+
+running 216 tests
+test cache_must_not_silently_recompute ... ok
+test complete_tiles_never_save_part_of_the_question ... ok
+test device::long224_keeps_dense_and_default_sparse_limits ... ok
+test device::prepare::tests::live_credit_is_once_and_cannot_raise_user_limit ... ok
+test device::prepare::tests::reserves_target_and_gguf_pages_before_upload ... ok
+test device::g225_private_banks_preserve_budget_indices_and_retirement ... ok
+test device::stream_prefill::tests::invalid_routes_and_truncated_weights_are_rejected ... ok
+test device::tests::active_sparse_graph_keeps_its_guard_while_loading_nextn ... ok
+test device::tests::live_upload_respects_graph_user_and_os ... ok
+test device::tests::release_only_whole_layers_and_keep_suffix_order ... ok
+test device::tests::capacity_follows_ram_and_vulkan ... ok
+test device::tests::draft_live_budget_respects_both_caps ... ok
+test device::stream_prefill::tests::compact_preserves_ranks_repeated_experts_and_short_tail ... ok
+test device::tests::sparse_draft_leaves_room_for_retained_graph_and_full_kv ... ok
+test edit::rename_only_complete_identifiers ... ok
+test engine::cache::tests::graph_cache_accounts_for_live_and_incoming_state_once ... ok
+test engine::cache::ahead227::tests::read227_preserves_errors ... ok
+test engine::cache::tests::graph_cache_requires_complete_terminal_head_and_16_row_cut ... ok
+test engine::cache::tests::long224_import_preserves_identity_except_physical_expert_placement ... ok
+test engine::context::fast224::tests::qsa224_bench ... ignored, CPU only, synthetic index selection, one layer per measurement
+test engine::cache::tests::long224_import_requires_two_explicit_flags_and_one_known_source ... ok
+test engine::context::tests::qsa_batch_bench ... ignored, CPU-only synthetic scoring timings, run in release mode
+test engine::context::fast224::tests::qsa224_total_order_and_ties ... ok
+test engine::context::tests::selection_boundaries_ties_and_future ... ok
+test engine::cache::tests::graph_cache_requires_full_coverage_and_keys_the_actual_stream_placement ... ok
+test engine::context::paired::tests::qsa_batch_score_bits_match_index_dot ... ok
+test engine::cache::tests::g225_split_snapshots_check_physical_layers_and_legacy_import_identity ... ok
+test engine::graph::block::iq_pair_table_preserves_both_nibbles ... ok
+test engine::graph::block::fusion_respects_residual_dependencies ... ok
+test cli_tests::wide_prompt_width_is_independent_of_draft_depth ... ok
+test engine::conv::tests::conv4_over_chunk_boundaries_matches_scalar ... ok
+test engine::graph::bf_router::tests::all_widths_switch_together_fallback_is_per_layer ... ok
+test engine::graph::prompt::tests::last_head_preserves_upper_dispatch_and_never_reads_lower_logits ... ok
+test engine::graph::prompt::tests::last_head_disabled_or_unsplit_keeps_full_final_projection ... ok
+test cli_tests::only_real_dialogs_extend_the_session ... ok
+test engine::graph::screen_pack::tests::fitted_scale_matches_emitted_levels ... ok
+test engine::graph::screen::decode_total_order_key ... ok
+test engine::activation::tests::exp_rounded_to_f32 ... ok
+test engine::graph::recent::keeps_only_the_contiguous_accepted_tail ... ok
+test engine::graph::bf_router::tests::router_pack_checks_every_bit_and_preserves_original_words ... ok
+test engine::graph::screen_pack::tests::q6_to_simd16_planes ... ok
+test engine::graph::screen_pack::tests::rank_from_original_rows_matches_copy ... ok
+test engine::graph::screen_pack::tests::zero_nonfinite_and_malformed ... ok
+test engine::graph::gqa::tests::text_rope_table_matches_cpu ... ok
+test engine::graph::short::down_mapping_uses_only_supported_token_counts ... ok
+test engine::context::tests::long_offsets_and_sparse_ranking_match_reference ... ok
+test engine::graph::short::keep_supported_kernels_when_streaming ... ok
+test engine::cache::ahead227::tests::read227_matches_bytes_and_eof_with_early_exit ... ok
+test engine::graph::short::strip_gate_only_reorders_widths_three_through_seven ... ok
+test engine::graph::short::restores_exact_control_and_respects_layout ... ok
+test engine::graph::short::triple_only_uses_grouped_width_three ... ok
+test engine::graph::sparse::batch_qsa_counts_only_ranked_queries_in_each_layer ... ok
+test engine::graph::sparse::pipeline224::tests::paired_order_preserves_every_layer ... ok
+test engine::graph::sparse::sparse_sources_cannot_overrun_or_use_shortened_programs ... ok
+test engine::graph::sparse::sparse_transition_does_not_discount_pending_kv_or_unknown_ram ... ok
+test engine::graph::sparse::sparse_tuned_counters_use_actual_widths_and_exclude_scalar ... ok
+test engine::graph::sparse::split_keeps_projection_and_requires_whole_triplets ... ok
+test engine::graph::sparse_attention::tests::batch_qsa_rejects_incomplete_pools_or_missing_sparse_query ... ok
+test engine::graph::sparse_attention::tests::interleaved_gates_stay_with_their_query_heads ... ok
+test engine::cache::tests::publish_is_create_only_and_removes_temporary_files ... ok
+test engine::graph::stream::heat::tests::one_hot_key_survives_cold_scans ... ok
+test engine::graph::sparse_attention::tests::row_cursor_checks_kv_and_partial_index_even_with_future_tokens ... ok
+test engine::cache::tests::roundtrip_every_state_and_reject_modified_cache ... ok
+test engine::graph::stream::sparse225_noncontiguous_cuts_include_the_terminal_ffn ... ok
+test engine::graph::stream::private225_banks_hold_distinct_experts_across_all_39_layers ... ok
+test engine::graph::stream::sparse_stream_trims_file_pages_before_reaching_the_long_context_floor ... ok
+test engine::graph::stream_cache::tests::full_width_keeps_all_late_hits ... ok
+test engine::graph::stream_cache::tests::duplicates_preserve_rank_order_and_refresh_recency ... ok
+test engine::graph::stream_cache::tests::invalid_batches_leave_keys_and_recency_unchanged ... ok
+test engine::graph::stream_cache::tests::layers_share_slots_but_not_keys ... ok
+test engine::graph::tests::end_of_256k_sparse_window ... ignored, requires Arc B390 and two GGUF shards with streamed sparse graph
+test engine::graph::tests::gpu_graph_verify_matches_serial ... ignored, requires B390, all 40 resident layers and both UD-IQ4_XS GGUF shards
+test engine::graph::tests::sparse_handoff_and_rejected_rows ... ignored, requires B390, full graph coverage and both UD-IQ4_XS shards
+test engine::graph::tests::aligned_gate_layout_checks_every_reader ... ok
+test engine::graph::traffic::union_counts_ids_across_padded_rows_and_full_id_range ... ok
+test engine::graph::traffic::all_multiplicities_round_up_per_expert_and_preserve_scalar_counts ... ok
+test engine::graph::traffic::mask_handles_unpadded_tail_and_overflow ... ok
+test engine::graph::stream::heat::tests::shadow_and_resident_maps_agree_after_mixed_batches ... ok
+test engine::graph::tuned::incompatible_matrices_and_aliases_keep_existing_dispatch ... ok
+test engine::graph::tuned::sparse_sources_match_dense_verification_without_counting_calls ... ok
+test engine::graph::tiles::typed_profiles ... ok
+test engine::graph::tuned::tuned_programs_preserve_short_prompt_tails ... ok
+test engine::graph::tuned::small_trials_keep_control_and_share_allocations ... ok
+test engine::graph::verify::sparse_prefix_never_skips_the_last_input_or_small_tails ... ok
+test engine::graph::tuned::weave_clones_only_complete_short_g137_programs ... ok
+test engine::graph::wide::wide_selection_retains_shortened_prompt_targets ... ok
+test engine::graph::verify::wide_control_programs_follow_the_nine_actual_widths ... ok
+test engine::mtp::arc::copy::tests::bounded_by_existing_pool_and_live_cache ... ok
+test engine::mtp::arc::copy::tests::preflight_rejects_overlap_or_bad_tensor_before_any_write ... ok
+test engine::mtp::arc::extend_vocab::tests::rejects_invalid_shapes_and_out_of_range_ids ... ok
+test engine::mtp::arc::extend_vocab::tests::evicts_only_extra_ids_and_forgets_a_rewound_turn ... ok
+test engine::mtp::arc::screened_stream_preserves_reserved_memory ... ok
+test engine::mtp::arc::tests::eight_slots_cache_survives_permutation_and_control_rewrites ... ok
+test engine::mtp::arc::extend_vocab::tests::static_set_and_newly_committed_ids_coexist ... ok
+test engine::mtp::arc::local_vocab::tests::keeps_prompt_and_winners_with_stable_sorted_ties ... ok
+test engine::mtp::arc::extend_vocab::tests::target_hints_preserve_history_forget_stale_ids_and_fill_empty_bins ... ok
+test engine::mtp::arc::tests::longer_chains_require_confidence_and_stop_at_the_requested_depth ... ok
+test engine::mtp::arc::tests::streamed_cache_pins_late_hits_before_lru_eviction ... ok
+test engine::context::tests::qsa_batch_causal_lengths_ties_and_shapes ... ok
+test engine::mtp::arc::tests::margin_policy_keeps_original_three_row_behavior ... ok
+test engine::mtp::arc::tests::streamed_cache_respects_budget_and_headroom ... ok
+test engine::mtp::arc::tests::streamed_experts_keep_route_order_and_exact_bytes ... ok
+test engine::mtp::arc::tests::streamed_experts_reject_invalid_ranges_before_writes ... ok
+test engine::mtp::arc::tests::warm_program_writes_kv_without_clobbering_the_live_pair ... ok
+test engine::mtp::arc::workgroup::tests::wg256_keeps_control_commands_and_counts_replayed_prefix_and_suffix ... ok
+test engine::mtp::arc::tests::streamed_cache_matches_all_three_tensors_after_reuse_and_eviction ... ok
+test engine::mtp::arc::workgroup::tests::wg256_single_mode_does_not_copy_commands_or_pad_unguarded_kernels ... ok
+test engine::graph::stream::sparse_stream_striped_copies_match_direct_slots_across_layers ... ok
+test engine::mtp::auto::tests::confidence_and_cost_change_the_horizon ... ok
+test engine::mtp::auto::tests::costly_misses_trigger_a_short_pause_then_a_retry ... ok
+test engine::mtp::auto::tests::horizon_counts_only_correct_prefixes_and_skips_unchecked_labels ... ok
+test engine::mtp::auto::tests::horizon_never_overruns_the_current_budget ... ok
+test engine::mtp::auto::tests::horizon_values_future_rows_against_paid_time_per_token ... ok
+test engine::mtp::auto::tests::lower_row_cost_can_extend_a_chain_but_respects_the_budget ... ok
+test engine::mtp::auto::tests::only_checked_links_are_learned ... ok
+test engine::mtp::auto::tests::reach_policy_limits_depth_and_resets_on_each_first_link ... ok
+test engine::graph::sparse_attention::tests::batch_qsa_keeps_each_prefix_after_rollback ... ok
+test engine::mtp::auto::tests::staged_uses_the_real_residual_only_for_the_first_link ... ok
+test engine::mtp::arc::copy::tests::matches_serial_bytes_including_hits_and_sparse_slots ... ok
+test engine::mtp::auto::tests::repeated_success_can_reach_the_full_budget ... ok
+test engine::mtp::edit_respects_stops_context_prefix_and_graph_width ... ok
+test engine::mtp::lookup::suffix::tests::incremental_lookup_respects_width_and_session_boundaries ... ok
+test engine::mtp::greedy_matches_total_cmp_on_all_lanes ... ok
+test engine::mtp::draft_window_keeps_newest_ids_and_is_append_only_between_shifts ... ok
+test engine::mtp::lookup::suffix::tests::rejected_edge_is_excluded_but_its_tail_can_rejoin ... ok
+test engine::mtp::lookup::suffix::tests::only_resume_committed_copies_in_the_same_turn ... ok
+test engine::mtp::lookup::suffix::tests::ties_stop_before_disagreement_or_eos ... ok
+test engine::mtp::lookup::tests::repeated_phrases_are_local_and_stop_at_eos ... ok
+test engine::mtp::tests::embedded_layer_and_partial_rollback_across_page ... ignored, set ISKRA_MODEL to the first UD-IQ4_XS shard
+test engine::mtp::lookup::tests::vetted_lookup_only_keeps_supported_continuations ... ok
+test engine::mtp::tests::confidence_cut_preserves_previous_draft_history ... ok
+test engine::mtp::lookup::tests::wide_lookup_uses_only_complete_committed_continuations ... ok
+test engine::mtp::tests::excessive_cost_throttles_even_fully_accepted_drafts ... ok
+test engine::mtp::tests::experimental_pause_is_short_and_distinct_from_default ... ok
+test engine::mtp::tests::graph_depth_reserves_current_token_and_last_output_slot ... ok
+test engine::mtp::tests::draft_rebuilds_only_confirmed_rows_even_after_early_eos ... ok
+test engine::mtp::tests::greedy_ties_and_nonfinite_values ... ok
+test engine::mtp::tests::long_lookup_requires_all_sixteen_positions ... ok
+test gpu::file_read::tests::expert226_staging_matches_unaligned_and_multichunk_tails ... ignored, requires a Windows volume supporting unbuffered 4 KiB reads
+test gpu::file_read::tests::unbuffered_boundaries_match_file ... ignored, requires a Windows volume supporting unbuffered 4 KiB reads
+test gpu::iq_align::tests::aligned_single_pair_and_rollback_match_gguf ... ignored, requires Arc B390 and the aligned Rust shaders
+test engine::mtp::tests::lookup_accepts_seven_candidates_but_obeys_the_sweep_and_window ... ok
+test gpu::iq_align::tests::invalid_lengths_leave_the_destination_untouched ... ok
+test gpu::modules::module_keys_preserve_real_entries_and_deduplicate_aliases ... ok
+test engine::mtp::tests::lookup_metrics_include_depth_seven_and_keep_legacy_bins ... ok
+test engine::mtp::warm_prefix_is_bounded_and_excludes_the_first_decode_pair ... ok
+test engine::mtp::tests::respects_reserve_and_adapts_after_misses ... ok
+test engine::mtp::warm_pairs_are_aligned_to_the_end_of_input ... ok
+test engine::restored_pool_reserves_no_more_than_its_window ... ok
+test gpu::moe::moe_on_b390 ... ignored, requires Arc B390 and compiled kernel.spv
+test gpu::iq_align::tests::shader_offsets_recover_every_word_across_experts ... ok
+test gpu::moe::moe_pair_benchmark ... ignored, GPU prefill comparison, requires B390
+test gpu::moe::moe_pairs_split_across_uploads ... ignored, requires Arc B390 and compiled kernel.spv
+test gpu::probe::gdn::gdn_compact_b390_bits ... ignored, requires Arc B390 and kernel.spv with the larger compact GDN entries
+test gpu::moe::pair_plan ... ok
+test engine::graph::sparse_attention::tests::parallel_rows_ignore_future_kv_and_match_serial_bits ... ok
+test gpu::moe::streaming_keeps_the_full_batch_reduction ... ok
+test gpu::file_read::tests::same_file_different_positions_guard_bytes_and_tail ... ok
+test gpu::probe::gdn::gdn_small_b390_bits ... ignored, requires Arc B390 and kernel.spv with small projection entries
+test gpu::probe::gpu_argmax_matches_cpu ... ignored, requires SIMD16 Arc and Rust shaders
+test gpu::probe::hc_mix::hc_mix_b390_bits ... ignored, requires Arc B390 and kernel.spv with both short HC kernels
+test gpu::probe::interleaved::dense_b390 ... ignored, requires Arc B390 and dense Q5 and HC kernels
+test gpu::probe::interleaved::interleaved_b390 ... ignored, requires Arc B390 and experimental kernels
+test gpu::probe::interleaved::large_b390 ... ignored, requires Arc B390 and 512-thread groups
+test gpu::probe::interleaved::local_b390 ... ignored, requires Arc B390, 512-thread workgroups and 16 KiB of SLM
+test gpu::probe::interleaved::maximum_shared_b390 ... ignored, requires Arc B390 with 1024 threads
+test gpu::probe::interleaved::pair_rows_b390 ... ignored, requires Arc B390, 512-thread workgroups and 2 KiB of SLM
+test gpu::probe::interleaved::pair_sizes_b390 ... ignored, requires Arc B390 and 1024-thread workgroups
+test gpu::probe::interleaved::shared_b390 ... ignored, requires Arc B390 and shared projection kernels
+test gpu::probe::interleaved::sizes_b390 ... ignored, requires Arc B390 and expanded multi-row kernels
+test gpu::probe::interleaved::vector_b390 ... ignored, requires Arc B390 and vector kernels
+test gpu::probe::interleaved::wide_b390 ... ignored, requires Arc B390 and wide IQ4 kernels
+test gpu::probe::pair_down::pair_down_b390_bits ... ignored, requires Arc B390 and kernel.spv with twin_down
+test gpu::score_probe::screen_score_b390 ... ignored, requires Arc SIMD16 and kernel.spv containing the screen variants
+test gpu::sequence::compile::stable_order_and_separate_subgroup_sizes ... ok
+test engine::mtp::draft_ranking_precedes_sort_and_checks_tail ... ok
+test gpu::sequence::private_arenas225 ... ok
+test gpu::sequence::small_gqa_fanout_keeps_projection_barriers ... ok
+test gpu::file_read::tests::expert226_buffered_guards_bounds_and_concurrent_positions ... ok
+test gpu::tests::b390 ... ignored, needs B390 and a compiled shader
+test gpu::xmx::xmx_real ... ignored, requires Arc B390 and the XMX SPIR-V shader
+test gpu::soa::tests::planes_are_exact ... ok
+test gpu::tests::gguf_shapes ... ok
+test kv::tests::kv_simd_bench ... ignored, CPU-only Q8 tile and grouped attention microbenchmark; run in release mode
+test kv::tests::kv_stripe_bench ... ignored, CPU-only paired vs striped AVX2 Q8 attention; run in release mode
+test model::tests::real_shards_and_tokenizer ... ignored, set ISKRA_MODEL to the first Qwen4 UD-IQ4_XS shard
+test kv::tests::payload_262144_positions ... ok
+test model::tests::reject_wrong_shard ... ok
+test only_unprocessed_dense_prefix_can_bridge ... ok
+test kv::tests::extreme_logits_in_second_tile ... ok
+test pattern::bootstrap::tests::byte_budget_preserves_utf8_and_bounds_work ... ok
+test kv::tests::q8_page_boundary_and_clear ... ok
+test pattern::bootstrap::tests::explicit_headers_preserve_spelling_and_spacing ... ok
+test pattern::bootstrap::tests::descriptions_cover_every_field_and_accept_partial_first_rows ... ok
+test pattern::bootstrap::tests::formulas_cover_numeric_prefixes_crossing_a_decimal_boundary ... ok
+test pattern::tests::early_requires_two_coordinated_counters ... ok
+test engine::context::fast224::tests::qsa224_score_bits_and_causal_ids ... ok
+test kv::tests::q8_cache_roundtrip_and_corruption ... ok
+test pattern::tests::refuses_unstable_or_unconfirmed_patterns ... ok
+test pattern::bootstrap::tests::incomplete_conflicting_and_overflowing_fields_stop_after_id ... ok
+test model::tests::bpe_handles_stale_pairs_and_leftmost_ties ... ok
+test pattern::bootstrap_fills_across_first_row_without_exceeding_budget ... ok
+test pattern::bootstrap::tests::only_explicit_key_ranges_start_the_next_line ... ok
+test pattern::tests::byte_budget_is_utf8_safe_and_output_is_bounded ... ok
+test pattern::tests::seed_extends_echoed_ids_and_keeps_delimiters ... ok
+test pattern::tests::varying_and_constant_fields_preserve_layout ... ok
+test pattern::bootstrap::tests::refuse_missing_or_ambiguous_headers_and_mismatched_answers ... ok
+test power::sleep_diagnostics_do_not_guess_when_clock_is_unavailable ... ok
+test verified_modules_keep_identity_after_moving ... ok
+test power::unknown_power_is_distinct_from_battery ... ok
+test tuning::tests::profiles_apply_to_chat_and_bench_without_changing_user_limits ... ok
+test engine::graph::sparse_attention::tests::rollback_preserves_every_partial_pool_and_completed_boundary ... ok
+test kv::tests::kv_simd_matches_tile ... ok
+test engine::graph::stream::sparse_stream_splits_at_real_gqa_layers_and_preserves_replay_and_tail ... ok
+test kv::tests::sparse_grouped_softmax_matches_scalar_reference ... ok
+test kv::tests::kv_stripe_matches_pair ... ok
+
+test result: ok. 182 passed; 0 failed; 34 ignored; 0 measured; 0 filtered out; finished in 0.07s

@@ -1,0 +1,1 @@
+Return only a semicolon-separated CSV for a rack audit. Header: rack_id;label;channel. Rack_id from 37 through 72 inclusive, in ascending order. Label = prefix 'Bay-' + rack_id padded to four digits. Channel = rack_id + 420. Include all 36 rows and the header, with no Markdown or comments.

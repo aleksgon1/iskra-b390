@@ -1,0 +1,61 @@
+[package]
+name = "iskra"
+version = "0.5.10-dev"
+edition = "2024"
+default-run = "long227"
+
+[features]
+default = ["vulkan"]
+vulkan = ["dep:ash"]
+calibration = ["vulkan"]
+
+[[bin]]
+name = "quality"
+path = "bench/quality.rs"
+
+[[bin]]
+name = "baseline"
+path = "bench/baseline.rs"
+
+[[bin]]
+name = "long227"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+ash = { version = "0.38", optional = true }
+fancy-regex = "0.16"
+ocak-gguf.workspace = true
+ocak-cpu = { path = "vendor/ocak-cpu" }
+serde_json = "1"
+sha2.workspace = true
+half.workspace = true
+rayon.workspace = true
+thiserror.workspace = true
+clap = {version="4",features=["derive","env"]}
+
+[workspace]
+members = ["vendor/ocak-gguf","vendor/ocak-cpu"]
+exclude = ["shaders", "tools/shader-build"]
+resolver = "3"
+
+[workspace.package]
+version = "0.9.0"
+edition = "2021"
+
+[workspace.dependencies]
+ocak-gguf = {path="vendor/ocak-gguf"}
+memmap2 = "0.9"
+libc = "0.2"
+half = "2.7"
+thiserror = "2"
+rayon = "1.12"
+sha2 = "0.10"
+serde = {version="1", features=["derive"]}
+
+[profile.release]
+codegen-units = 4
+opt-level = 3
+
+[profile.dev]
+opt-level = 1

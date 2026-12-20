@@ -1,0 +1,80 @@
+Переименуй поле shared_with_previous в overlap_previous во всём файле Rust для согласованности с именем счётчика в JSON. Не меняй формат JSON, тесты и остальной код. Пришли содержимое файла целиком без Markdown и пояснений.
+
+//! Optional counters for logical weight reads. These are not DRAM counters.
+//! Count one copy per dense matrix per dispatch, plus the union of experts
+//! actually selected by all rows of this batch at each layer.
+use super::*;
+
+#[derive(Default)]
+pub(super) struct Traffic {
+    pub calls: u64,
+    rows: u64,
+    selected: u64,
+    distinct: u64,
+    shared_with_previous: u64,
+    previous: Vec<[u64; 4]>,
+}
+
+fn mask(data: &[f32], rows: usize) -> Result<[u64; 4]> {
+    let mut set = [0u64; 4];
+    for r in 0..rows {
+        for j in 0..8 {
+            let id = data[r * 64 + j * 2].to_bits() as usize;
+            ensure!(id < 256, "invalid expert in route trace");
+            set[id / 64] |= 1 << (id % 64);
+        }
+    }
+    Ok(set)
+}
+
+impl Decoder {
+    pub(super) fn count_routes(&mut self, n: usize) -> Result<()> {
+        let Some(counters) = &mut self.traffic else {
+            return Ok(());
+        };
+        if counters.previous.is_empty() {
+            counters.previous.resize(40, [0; 4]);
+        }
+        for il in self.first..40 {
+            let set = mask(self.seq.state(self.states[&StateKey::Routes(il)]), n)?;
+            for (&bits, old) in set.iter().zip(&mut counters.previous[il]) {
+                counters.distinct += u64::from(bits.count_ones());
+                counters.shared_with_previous += u64::from((bits & *old).count_ones());
+                *old = bits;
+            }
+            counters.selected += (8 * n) as u64;
+        }
+        counters.calls += 1;
+        counters.rows += n as u64;
+        Ok(())
+    }
+    pub(super) fn traffic_metrics(&self) -> Option<serde_json::Value> {
+        let c = self.traffic.as_ref()?;
+        let bytes_per_expert = self.expert_bytes / ((40 - self.first) as u64 * 8);
+        Some(serde_json::json!({
+            "batches":c.calls,"rows":c.rows,
+            "expert_selections":c.selected,
+            "unique_experts":c.distinct,
+            "overlap_previous":c.shared_with_previous,
+            "bytes_per_expert":bytes_per_expert,
+            "expert_union_bytes":bytes_per_expert*c.distinct,
+            "dense_once_bytes":self.dense_bytes*c.calls
+        }))
+    }
+}
+
+#[test]
+fn union_counts_ids_across_padded_rows_and_full_id_range() -> Result<()> {
+    let mut a = [f32::NAN; 144];
+    for row in 0..3 {
+        for j in 0..8 {
+            a[row * 64 + j * 2] = f32::from_bits(((row * 5 + j + 252) % 256) as u32);
+        }
+    }
+    let m = mask(&a, 3)?;
+    assert_eq!(m.iter().map(|b| b.count_ones()).sum::<u32>(), 18);
+    assert_eq!(m[3] >> 60, 15);
+    a[0] = f32::from_bits(256);
+    assert!(mask(&a, 1).is_err());
+    Ok(())
+}

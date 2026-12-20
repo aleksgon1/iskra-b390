@@ -1,0 +1,20 @@
+{
+  "protocol": "historical-short-requests",
+  "date_local": "2026-12-19",
+  "model": "Qwen4-35B-A3B",
+  "quant": "UD-IQ4_XS",
+  "backend": "Tritorio b13171 Vulkan",
+  "gpu": "Intel Arc B390",
+  "n_ctx": 16384,
+  "cpu_expert_layers": 11,
+  "target_kv": "Q8_0",
+  "draft_n_max": 3,
+  "draft_subset": "mtp-ru-code.txt",
+  "samples": [
+    {"source":"test-28344.json","index":0,"cache_n":0,"prompt_n":39,"prompt_ms":1856.591,"prompt_per_second":21.01,"predicted_n":3,"predicted_ms":240.504,"predicted_per_second":8.32,"draft_n":3,"draft_n_accepted":1},
+    {"source":"test-28344.json","index":1,"cache_n":13,"prompt_n":39,"prompt_ms":892.537,"prompt_per_second":43.70,"predicted_n":61,"predicted_ms":3663.784,"predicted_per_second":16.38,"draft_n":87,"draft_n_accepted":31},
+    {"source":"test-28344.json","index":2,"cache_n":13,"prompt_n":37,"prompt_ms":743.514,"prompt_per_second":49.76,"predicted_n":101,"predicted_ms":2765.642,"predicted_per_second":36.16,"draft_n":84,"draft_n_accepted":73},
+    {"source":"russian-28344.json","index":0,"cache_n":13,"prompt_n":48,"prompt_ms":542.251,"prompt_per_second":88.52,"predicted_n":155,"predicted_ms":6263.355,"predicted_per_second":24.59,"draft_n":222,"draft_n_accepted":78},
+    {"source":"russian-28344.json","index":1,"cache_n":13,"prompt_n":44,"prompt_ms":458.009,"prompt_per_second":96.07,"predicted_n":49,"predicted_ms":1535.460,"predicted_per_second":31.26,"draft_n":54,"draft_n_accepted":31}
+  ]
+}

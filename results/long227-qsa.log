@@ -1,0 +1,9 @@
+    Finished `release` profile [optimized] target(s) in 0.15s
+     Running unittests src\main.rs (.local/target-stable219\release\build\iskra/72b9a88b934247d7\out\long227-72b9a88b934247d7.exe)
+
+running 3 tests
+test engine::context::fast224::tests::qsa224_bench ... ok
+test engine::context::fast224::tests::qsa224_score_bits_and_causal_ids ... ok
+test engine::context::fast224::tests::qsa224_total_order_and_ties ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 213 filtered out; finished in 0.66s

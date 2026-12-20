@@ -1,0 +1,63 @@
+Исправь ошибку переполнения end при проверке границ и добавь регрессионный тест для usize::MAX. Сохрани API и существующие тесты. Пришли содержимое исправленного файла целиком без Markdown и пояснений.
+
+use std::collections::BTreeMap;
+
+#[derive(Debug, Default)]
+pub struct Store {
+    data: Vec<u8>,
+    spans: BTreeMap<String, (usize, usize)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReadError {
+    UnknownEntry,
+    InvalidRange,
+}
+
+impl Store {
+    pub fn put(&mut self, name: impl Into<String>, bytes: &[u8]) {
+        let offset = self.data.len();
+        self.data.extend_from_slice(bytes);
+        self.spans.insert(name.into(), (offset, bytes.len()));
+    }
+
+    pub fn read(&self, name: &str, start: usize, count: usize) -> Result<&[u8], ReadError> {
+        let &(base, len) = self.spans.get(name).ok_or(ReadError::UnknownEntry)?;
+        let end = start + count;
+        if end > len {
+            return Err(ReadError::InvalidRange);
+        }
+        Ok(&self.data[base + start..base + end])
+    }
+
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.spans.keys().map(String::as_str)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn handles_subranges_and_empty_tails() {
+        let mut store = Store::default();
+        store.put("a", b"first");
+        store.put("b", b"second");
+        assert_eq!(store.read("b", 1, 3), Ok(&b"eco"[..]));
+        assert_eq!(store.read("b", 6, 0), Ok(&b""[..]));
+        assert_eq!(store.read("a", 3, 3), Err(ReadError::InvalidRange));
+    }
+
+    #[test]
+    fn replacement_does_not_disturb_neighbours() {
+        let mut store = Store::default();
+        store.put("one", b"aaa");
+        store.put("two", b"bbb");
+        store.put("one", b"cccc");
+        assert_eq!(store.read("two", 0, 3), Ok(&b"bbb"[..]));
+        assert_eq!(store.read("one", 1, 3), Ok(&b"ccc"[..]));
+        assert_eq!(store.read("absent", 0, 0), Err(ReadError::UnknownEntry));
+        assert_eq!(store.names().collect::<Vec<_>>(), ["one", "two"]);
+    }
+}

@@ -1,0 +1,20 @@
+[package]
+name = "iskra-shader-build"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+spirv-builder = { version = "=0.10.0", default-features = false, features = ["use-installed-tools"] }
+
+[workspace]
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package."*"]
+opt-level = 1
+
+[profile.dev.package.rustc_codegen_spirv]
+opt-level = 3
+codegen-units = 1

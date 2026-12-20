@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.spv binary
+*.sha256 -text whitespace=cr-at-eol
+bench/*.txt -text whitespace=cr-at-eol
+results/*.jsonl -text whitespace=cr-at-eol
