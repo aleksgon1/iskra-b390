@@ -146,7 +146,7 @@ fn run(exe: &Path, opts: &Options, ctx: usize, prompt: &str) -> Result<Value> {
     let start = Instant::now();
     let output = cmd
         .output()
-        .context("Не удалось запустить соседний long230.exe")?;
+        .context("Не удалось запустить соседний long231.exe")?;
     let elapsed = start.elapsed().as_secs_f64();
     ensure!(
         output.status.success(),
@@ -167,8 +167,8 @@ fn run(exe: &Path, opts: &Options, ctx: usize, prompt: &str) -> Result<Value> {
 fn main() -> Result<()> {
     let opts = Options::parse();
     let exe =
-        std::env::current_exe()?.with_file_name(format!("long230{}", std::env::consts::EXE_SUFFIX));
-    ensure!(exe.is_file(), "Положите quality рядом с long230.exe");
+        std::env::current_exe()?.with_file_name(format!("long231{}", std::env::consts::EXE_SUFFIX));
+    ensure!(exe.is_file(), "Положите quality рядом с long231.exe");
     let mut log = opts
         .log
         .as_ref()

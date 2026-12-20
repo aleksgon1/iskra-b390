@@ -4,6 +4,9 @@
 use rayon::prelude::*;
 use std::arch::x86_64::*;
 
+#[cfg(all(test, feature = "vulkan"))]
+#[path = "gpu231.rs"]
+mod gpu231;
 #[path = "select228.rs"]
 mod select228;
 
@@ -29,6 +32,17 @@ fn finish(mut ranks: Vec<u64>, len: usize) -> Vec<usize> {
     debug_assert_eq!(ranks.len(), len / 4);
     debug_assert!(ranks.len() > TOP);
     best_ids(&mut ranks, len)
+}
+
+#[cfg(feature = "vulkan")]
+pub(super) fn scores231(visible: &[f32], len: usize) -> Vec<usize> {
+    thread_local! { static RANKS: std::cell::Cell<Vec<u64>> = const {std::cell::Cell::new(Vec::new())}; }
+    let mut ranks = RANKS.take();
+    ranks.clear();
+    ranks.extend(visible.iter().enumerate().map(|(id, &x)| rank(x, id)));
+    let selected = select228::narrow(&mut ranks, len);
+    RANKS.set(ranks);
+    selected
 }
 
 fn best_ids(ranks: &mut [u64], len: usize) -> Vec<usize> {

@@ -6,6 +6,7 @@ use super::*;
 
 mod pipeline224;
 pub(super) struct Sparse {
+    gpu231: sparse_attention::gpu231::Index,
     pipeline: Option<pipeline224::Pipeline>,
     first_program: usize,
     pub(super) prefix16: Option<usize>,
@@ -231,6 +232,7 @@ impl Sparse {
             Ok(slot)
         };
         Ok(Self {
+            gpu231: sparse_attention::gpu231::Index::new(),
             pipeline: if prefix16.is_some()
                 && std::env::var_os("ISKRA_PIPE224").is_some_and(|v| v == "1")
             {
@@ -298,7 +300,8 @@ impl Sparse {
         let first = self.first_program + verify::program_index(n) * (self.layers.len() + 1);
         let iq = m.idx_heads * 128;
         let parallel = self.parallel_qsa && n >= 2;
-        let defer = parallel && self.batch_qsa != BatchMode::Off;
+        let use_gpu = self.gpu231.admit(gpu, pos, n, iq, m.idx_top_k);
+        let defer = use_gpu || (parallel && self.batch_qsa != BatchMode::Off);
         let mut pending = Vec::with_capacity(if parallel { n } else { 0 });
         let mut indexed = Vec::with_capacity(if defer { n } else { 0 });
         stream::run(streaming, seq, gpu, first, n)?;
@@ -337,7 +340,21 @@ impl Sparse {
                     prepared.apply(&m.st.kv_k[layer], &m.st.kv_v[layer], row);
                 }
             }
-            if parallel && self.batch_qsa == BatchMode::Rows && self.fuse_rows229 {
+            if use_gpu {
+                self.gpu231.apply(
+                    gpu,
+                    i,
+                    &mut indexed,
+                    &m.st.idx_p[layer],
+                    pos,
+                    &m.st.kv_k[layer],
+                    &m.st.kv_v[layer],
+                    attention,
+                )?;
+                if parallel {
+                    self.batch_stats.record(decode, n);
+                }
+            } else if parallel && self.batch_qsa == BatchMode::Rows && self.fuse_rows229 {
                 let ranked = sparse_attention::select_and_apply(
                     &mut indexed,
                     &m.st.idx_p[layer],
@@ -403,6 +420,7 @@ impl Sparse {
         }
         stats["batch_qsa"] = (self.batch_qsa as u8).into();
         stats["fuse_rows229"] = self.fuse_rows229.into();
+        stats["gpu231"] = self.gpu231.metrics();
         stats["skipped_heads"] = self.skipped_heads.into();
         stats["prefix16"] = self.prefix16.into();
         stats["batch_qsa_prompt_batches"] = self.batch_stats.prompt_batches.into();
@@ -421,7 +439,11 @@ impl Sparse {
         }
         stats
     }
+    pub(super) fn invalidate_gpu231(&mut self) {
+        self.gpu231.invalidate();
+    }
     pub(super) fn reset_stats(&mut self) {
+        self.gpu231.reset();
         if let Some(pair) = &mut self.pipeline {
             pair.clear_stats();
         }

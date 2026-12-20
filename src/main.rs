@@ -12,6 +12,7 @@ mod model;
 mod pattern;
 mod power;
 mod profile;
+mod resident;
 mod tuning;
 
 use anyhow::{Context, Result, ensure};
@@ -42,6 +43,9 @@ struct Cli {
     /// Общий документ UTF-8, помещаемый перед первым вопросом
     #[arg(long, global = true)]
     document: Option<PathBuf>,
+    /// Независимые вопросы по одному документу, без повторной загрузки модели
+    #[arg(long, global = true, requires = "document")]
+    resident: bool,
     /// Сохранить состояние документа или первого запроса и использовать при следующем запуске
     #[arg(long, global = true)]
     prefix_cache: Option<PathBuf>,
@@ -123,6 +127,7 @@ enum Command {
         #[arg(
             short,
             long,
+            conflicts_with = "resident",
             default_value = "Сколько будет 7 + 8? Ответь только числом."
         )]
         prompt: String,
@@ -171,18 +176,20 @@ impl Cli {
     }
 
     fn independent(&self) -> bool {
-        matches!(
-            self.command,
-            Command::Chat {
-                prompt: Some(_),
-                ..
-            } | Command::Chat { file: Some(_), .. }
-                | Command::Bench { dialog: false, .. }
-        )
+        self.resident
+            || matches!(
+                self.command,
+                Command::Chat {
+                    prompt: Some(_),
+                    ..
+                } | Command::Chat { file: Some(_), .. }
+                    | Command::Bench { dialog: false, .. }
+            )
     }
 
     fn continuing_chat(&self) -> bool {
-        self.effort == "off"
+        !self.resident
+            && self.effort == "off"
             && matches!(
                 self.command,
                 Command::Chat {
@@ -195,6 +202,9 @@ impl Cli {
 
 fn main() -> Result<()> {
     let mut args = Cli::parse();
+    if args.resident {
+        resident::validate(&args)?;
+    }
     tuning::init(&mut args)?;
     // In a live chat only the proposer may use a shortlist. All committed
     // decisions still come from the original full target vocabulary.
@@ -389,6 +399,15 @@ fn execute(mut args: Cli) -> Result<()> {
         "Qwen4-35B-A3B · UD-IQ4_XS · {} потоков · окно {} · открытие {open_s:.3} с",
         args.threads, args.ctx
     );
+    if args.resident {
+        return resident::run(
+            &model,
+            &mut session,
+            &args,
+            document.as_deref().context("Нет документа")?,
+            t0,
+        );
+    }
     match &args.command {
         Command::Bench {
             prompt,
@@ -453,6 +472,7 @@ fn execute(mut args: Cli) -> Result<()> {
                             false,
                             boundary,
                             text,
+                            None,
                         )?;
                         pending = tail;
                         metrics["dialog"] = (*dialog).into();
@@ -547,6 +567,7 @@ fn execute(mut args: Cli) -> Result<()> {
                     true,
                     boundary,
                     &input,
+                    None,
                 )?;
                 pending = tail;
                 println!();
@@ -749,6 +770,7 @@ fn generate(
     stream: bool,
     boundary: usize,
     _input_text: &str,
+    mark: Option<&mut Option<engine::resident::Bookmark>>,
 ) -> Result<(String, serde_json::Value, Option<u32>)> {
     ensure!(
         !ids.is_empty() && ids.len() + args.max_tokens <= args.ctx,
@@ -769,7 +791,7 @@ fn generate(
     #[cfg(feature = "vulkan")]
     let prefix_end = graph_prefix_end(
         args.graph_input,
-        args.prefix_cache.is_some(),
+        args.prefix_cache.is_some() || args.resident,
         ids.len(),
         session.history().len(),
     )
@@ -782,7 +804,7 @@ fn generate(
     let mut pre_s = 0.;
     #[cfg(feature = "vulkan")]
     let doc_mode = args.document.is_some()
-        && args.prefix_cache.is_some()
+        && (args.prefix_cache.is_some() || args.resident)
         && args.b390 == Some(tuning::Profile::Chat)
         && args.graph_input
         && args.elastic
@@ -959,7 +981,22 @@ fn generate(
         );
         session.prepare_draft_memory(ids.len());
     }
-    let reused = session.history().len() - saved.max(doc_processed);
+    let mut memory_processed = 0;
+    if let Some(slot) = mark
+        && slot.is_none()
+    {
+        if session.history().is_empty() {
+            let t = Instant::now();
+            resident::prepare(session, ids, args, boundary)?;
+            memory_processed = session.history().len();
+            pre_s += t.elapsed().as_secs_f64();
+        }
+        *slot = Some(engine::resident::Bookmark::capture(
+            session,
+            &ids[..boundary],
+        )?);
+    }
+    let reused = session.history().len() - saved.max(doc_processed).max(memory_processed);
     let mut output = Vec::new();
     let mut printed = 0;
     let graph_start = Instant::now();
@@ -976,7 +1013,7 @@ fn generate(
         None
     };
     #[cfg(feature = "vulkan")]
-    if capture && saved == 0 {
+    if capture && saved == 0 && memory_processed == 0 {
         // An imported snapshot has its own final residual. New snapshots
         // started capturing before the document and must keep that tail.
         session.capture_draft_prefix(ids.len());

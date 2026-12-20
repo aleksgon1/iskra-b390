@@ -51,6 +51,23 @@ impl Trial {
         self.reclaim_s = 0.;
         self.reclaim_calls = 0;
     }
+    // Install only verified cold-cache fills, without treating guesses
+    // as real routing events for the heat policy or the LRU control.
+    #[cfg(any(windows, test))]
+    pub(super) fn seed231(&mut self, lru: &mut Cache, first: usize, ids: &[usize]) -> Result<()> {
+        ensure!(self.batches == 0 && self.scores.len() == 1);
+        for map in [lru, &mut self.heat] {
+            let actual = map.map(0, ids)?;
+            ensure!(
+                actual
+                    .iter()
+                    .enumerate()
+                    .all(|(i, &m)| m == (first + i, true)),
+                "nonempty prediction slots"
+            );
+        }
+        Ok(())
+    }
     pub(super) fn map(
         &mut self,
         lru: &mut Cache,

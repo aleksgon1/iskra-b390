@@ -530,6 +530,7 @@ checksum = "969ee3fc68ec2e88eb21434ce4d9b7e1600d1ce92ff974560a6c4a304f5124b9"
 name = "iskra-shader-build"
 version = "0.1.0"
 dependencies = [
+ "rspirv",
  "spirv-builder",
 ]
 

@@ -665,6 +665,8 @@ struct Controller {
     // Deliberately outside Draft: only the latter survives between answers.
     #[cfg(feature = "vulkan")]
     suffix: Option<Box<lookup::Index>>,
+    #[cfg(feature = "vulkan")]
+    prompt231: Option<lookup::Prompt>,
     limit: usize,
     depth: usize,
     pause: usize,
@@ -970,6 +972,13 @@ impl Speculator {
             .filter(|_| resident)
             .map(|tail| tail.pairs(model.history()))
             .unwrap_or_default();
+        #[cfg(feature = "vulkan")]
+        let spec231 = if resident && crate::device::long224() && model.history().len() >= DRAFT_CTX
+        {
+            std::env::var("ISKRA_SPEC231").ok()
+        } else {
+            None
+        };
         Ok(Self {
             #[cfg(feature = "vulkan")]
             prompt,
@@ -980,8 +989,19 @@ impl Speculator {
                 #[cfg(feature = "vulkan")]
                 suffix: lookup::Index::new(resident),
                 #[cfg(feature = "vulkan")]
+                prompt231: if matches!(spec231.as_deref(), Some("1" | "2"))
+                    && std::env::var_os("ISKRA_NO_LOOKUP").is_none()
+                {
+                    lookup::Prompt::new(model.history())
+                } else {
+                    None
+                },
+                #[cfg(feature = "vulkan")]
                 auto: (resident && auto::enabled()).then(|| {
                     let mut p = auto::Policy::runtime();
+                    if matches!(spec231.as_deref(), Some("1" | "3")) && p.reach_limit.is_some() {
+                        p.adaptive231 = Some(auto::Adaptive231::default());
+                    }
                     p.request228(
                         crate::device::long224(),
                         std::env::var("ISKRA_MTP228").ok().as_deref(),
@@ -1066,6 +1086,14 @@ impl Speculator {
             report
         };
         #[cfg(feature = "vulkan")]
+        let report = if let Some(index) = &c.prompt231 {
+            let mut report = report;
+            report["prompt231"] = index.metrics();
+            report
+        } else {
+            report
+        };
+        #[cfg(feature = "vulkan")]
         if let Some(policy) = &c.auto {
             let mut report = report;
             report["auto"] = serde_json::json!({
@@ -1075,6 +1103,9 @@ impl Speculator {
                 "draft_step_ms":policy.draft_ms,
                 "target_ms":(0..=c.limit).map(|n|policy.target_ms(n)).collect::<Vec<_>>(),
             });
+            if let Some(state) = &policy.adaptive231 {
+                report["auto"]["spec231"] = state.metrics();
+            }
             if policy.mode228() != 0 {
                 report["auto"]["sparse228"] = serde_json::json!({
                     "mode":policy.mode228(), "rounds":policy.rounds228,
@@ -1240,6 +1271,16 @@ impl Speculator {
             } else {
                 lookup::continuation(draft_history(model.history()), id, lookup_limit)
             };
+            let from_prompt = guess.is_empty() && sparse && c.prompt231.is_some();
+            let guess = if from_prompt {
+                let cold = self.draft.is_none() && remaining <= 48;
+                c.prompt231
+                    .as_mut()
+                    .unwrap()
+                    .query(model.history(), id, lookup_limit, cold)
+            } else {
+                guess
+            };
             if !guess.is_empty() {
                 let mut batch = vec![id];
                 batch.extend_from_slice(guess);
@@ -1268,6 +1309,8 @@ impl Speculator {
                 } else if from_rows {
                     c.row_proposed += n;
                     c.row_accepted += accepted;
+                } else if from_prompt {
+                    c.prompt231.as_mut().unwrap().outcome(n, accepted);
                 } else if let Some(index) = &mut c.suffix {
                     index.outcome(n, accepted);
                 }

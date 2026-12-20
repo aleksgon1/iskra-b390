@@ -10,6 +10,7 @@ mod batch;
 mod cache;
 mod context;
 mod conv;
+pub(crate) mod resident;
 #[cfg(feature = "vulkan")]
 pub(crate) mod graph;
 pub mod mtp;

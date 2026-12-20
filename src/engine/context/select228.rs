@@ -35,7 +35,7 @@ pub(super) fn one(q: &[f32], pools: &[f32], len: usize) -> Vec<usize> {
     out
 }
 
-fn narrow(ranks: &mut [u64], len: usize) -> Vec<usize> {
+pub(super) fn narrow(ranks: &mut [u64], len: usize) -> Vec<usize> {
     assert!(is_x86_feature_detected!("avx2"));
     const SAMPLE: usize = 512;
     if ranks.len() >= 8192 {

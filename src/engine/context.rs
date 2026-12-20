@@ -9,6 +9,25 @@ mod fast224;
 #[cfg(target_arch = "x86_64")]
 mod paired;
 
+#[cfg(feature = "vulkan")]
+pub(super) fn scores231(scores: &[f32], len: usize) -> Vec<usize> {
+    assert!(len / 4 > 512 && len / 4 <= scores.len());
+    let visible = &scores[..len / 4];
+    #[cfg(target_arch = "x86_64")]
+    if is_x86_feature_detected!("avx2") {
+        return fast224::scores231(visible, len);
+    }
+    let mut ids: Vec<_> = (0..visible.len()).collect();
+    let (top, _, _) = ids.select_nth_unstable_by(512, |&a, &b| {
+        visible[b].total_cmp(&visible[a]).then(a.cmp(&b))
+    });
+    top.sort_unstable();
+    top.iter()
+        .flat_map(|i| 4 * i..4 * i + 4)
+        .chain(visible.len() * 4..len)
+        .collect()
+}
+
 #[inline]
 fn index_dot(q: &[f32], k: &[f32]) -> f32 {
     if q.len() == 128 {

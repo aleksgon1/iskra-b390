@@ -2,7 +2,11 @@
 //! Each split waits for top-8, before any grouped-route preprocessing.
 #[cfg(windows)]
 mod direct226;
+#[cfg(any(windows, test))]
+mod early231;
 mod heat;
+#[cfg(any(windows, test))]
+mod predict231;
 use super::stream_cache::Cache;
 use super::*;
 use crate::device::LONG_STREAM_MAX;
@@ -50,6 +54,8 @@ impl Bank {
 pub(super) struct Stream {
     #[cfg(windows)]
     reader: Option<direct226::Reads>,
+    #[cfg(windows)]
+    predict: Option<predict231::Prediction>,
     file: Arc<GgufFile>,
     banks: Vec<Bank>,
     layers: Vec<Layer>,
@@ -329,10 +335,14 @@ impl Stream {
                 }
             }
         }
+        #[cfg(windows)]
+        let reader = direct226::Reads::new(&m.g, &layers)?;
         Ok(Self {
             file: m.g.clone(),
             #[cfg(windows)]
-            reader: direct226::Reads::new(&m.g, &layers)?,
+            predict: predict231::Prediction::requested(split && reader.is_some(), n)?,
+            #[cfg(windows)]
+            reader,
             layers,
             banks,
             capacity,
@@ -347,6 +357,14 @@ impl Stream {
             trim_layers: 0,
             trim_stripes: 0,
         })
+    }
+
+    pub(super) fn preloader(&mut self) -> Option<&mut dyn crate::gpu::sequence::Preload> {
+        #[cfg(windows)]
+        if self.predict.is_some() {
+            return Some(self);
+        }
+        None
     }
 
     pub(super) fn reset_stats(&mut self) {
@@ -401,6 +419,10 @@ impl Stream {
         if let Some(io) = self.reader.as_ref() {
             m["io226"] = io.stats();
         }
+        #[cfg(windows)]
+        if let Some(p) = self.predict.as_ref() {
+            m["predict231"] = p.metrics();
+        }
         m
     }
 
@@ -445,6 +467,10 @@ impl Stream {
                 "invalid expert slot"
             );
             let misses = mapped.iter().filter(|x| x.1).count();
+            #[cfg(windows)]
+            if let Some(p) = self.predict.as_mut() {
+                p.observe(ordinal, &ids, &mapped)?;
+            }
             self.layer_calls[ordinal] += 1;
             self.layer_routes[ordinal] += ids.len() as u64;
             self.layer_misses[ordinal] += misses as u64;

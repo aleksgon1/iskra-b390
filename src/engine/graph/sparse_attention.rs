@@ -2,6 +2,9 @@
 //! The host owns the paged Q8 cache and the index for these layers.
 use super::*;
 
+#[path = "sparse_gpu231.rs"]
+pub(super) mod gpu231;
+
 const HEAD: usize = 256;
 const QUERY: usize = 16 * HEAD;
 const KV: usize = 2 * HEAD;

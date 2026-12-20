@@ -132,6 +132,43 @@ fn gap_prior(margin: f64) -> f64 {
     0.98 - 0.8 * (-margin / 1.85).exp()
 }
 
+// One answer only. The cost of extending a draft and the price of a
+// committed token vary with QSA, the number of cached experts and AC mode.
+// Count only target-checked links. A wrong parent invalidates its children.
+#[derive(Default)]
+pub(super) struct Adaptive231 {
+    verified: [usize; MAX_ARC_DRAFT],
+    accepted: [usize; MAX_ARC_DRAFT],
+    rates: [History; MAX_ARC_DRAFT],
+    cost_ms: f64,
+    tokens: f64,
+    extensions: usize,
+    saved: usize,
+}
+
+impl Adaptive231 {
+    fn observe(&mut self, checked: usize, hits: usize, elapsed: f64, base: f64) {
+        for i in 0..checked {
+            self.verified[i] += 1;
+            self.accepted[i] += usize::from(i < hits);
+            self.rates[i].observe(i < hits);
+        }
+        self.cost_ms = 0.94 * self.cost_ms + elapsed.min(4. * base);
+        self.tokens = 0.94 * self.tokens + (1 + hits) as f64;
+    }
+    fn price(&self, base: f64) -> f64 {
+        // A weak throughput prior until the graph has seen several widths.
+        ((self.cost_ms + 3. * base) / (self.tokens + 4.)).clamp(0.3 * base, 1.15 * base)
+    }
+    pub(super) fn metrics(&self) -> serde_json::Value {
+        serde_json::json!({
+            "verified":self.verified, "accepted":self.accepted,
+            "extra_extensions":self.extensions,"avoided_extensions":self.saved,
+            "ms_per_committed":(self.tokens>0.).then(||self.cost_ms/self.tokens),
+        })
+    }
+}
+
 pub(super) struct Policy {
     pub(super) reach_limit: Option<f64>,
     pub(super) staged: bool,
@@ -156,6 +193,7 @@ pub(super) struct Policy {
     pub(super) rounds228: usize,
     pub(super) suppressed228: usize,
     pub(super) slow_samples228: usize,
+    pub(super) adaptive231: Option<Adaptive231>,
 }
 
 impl Default for Policy {
@@ -182,6 +220,7 @@ impl Default for Policy {
             rounds228: 0,
             suppressed228: 0,
             slow_samples228: 0,
+            adaptive231: None,
         }
     }
 }
@@ -283,6 +322,31 @@ impl Policy {
             } else {
                 0.99 - 0.79 * (-(gap / 3.95).powf(1.8)).exp()
             };
+            if self.sparse228 > 0 && self.adaptive231.is_some() {
+                let base = self.target_ms(0);
+                let n = i + 1;
+                let extra = self.extra_ms(i);
+                let future = (n < budget).then(|| self.extra_ms(n));
+                let state = self.adaptive231.as_mut().unwrap();
+                let price = state.price(base);
+                // The current draft step has already been paid. A further
+                // link would also need another submission. Bound the cutoffs
+                // to avoid overreacting to a single cold or delayed submit.
+                if i > 0 && self.reach < (extra / price).clamp(0.18, 0.32) {
+                    return Action::Omit;
+                }
+                let Some(row_ms) = future else {
+                    return Action::Verify;
+                };
+                let next = state.rates[n].estimate(if n == 1 { 0.58 } else { 0.5 });
+                let cutoff = ((row_ms + self.draft_ms) / (price * next)).clamp(0.45, 0.86);
+                if self.reach >= cutoff {
+                    state.extensions += usize::from(self.reach < minimum);
+                    return Action::Extend;
+                }
+                state.saved += usize::from(self.reach >= minimum);
+                return Action::Verify;
+            }
             return if self.reach < 0.18 {
                 Action::Omit
             } else if self.reach < minimum || i + 1 == budget {
@@ -366,6 +430,9 @@ impl Policy {
         self.gain_ms = 0.75 * self.gain_ms + gain.clamp(-base, base);
         if self.sparse228 > 0 {
             self.rounds228 += 1;
+            if let Some(state) = &mut self.adaptive231 {
+                state.observe(checked, accepted, elapsed_ms, base);
+            }
             // An omitted link never reached verification and is not a miss.
             self.misses228 = if accepted == 0 && checked > 0 {
                 self.misses228.saturating_add(1)
@@ -396,6 +463,50 @@ impl Policy {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adaptive231_prices_links_only_inside_the_sparse_graph() {
+        let mut p = Policy {
+            reach_limit: Some(0.75),
+            staged: true,
+            base_ms: &B390,
+            adaptive231: Some(Adaptive231::default()),
+            ..Policy::default()
+        };
+        p.request228(true, Some("1"));
+        assert_eq!(p.decide(0, 2., 6), Action::Verify);
+        p.enter228(true);
+        assert_eq!(p.decide(0, 2., 6), Action::Extend);
+        assert_eq!(p.decide(1, 2., 6), Action::Verify);
+        p.complete(2, 0, 2, 0.005, 0.042);
+        let stats = p.adaptive231.as_ref().unwrap();
+        assert_eq!(stats.verified, [1, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(stats.accepted, [0; MAX_ARC_DRAFT]);
+        assert_eq!(stats.extensions, 1);
+        p.enter228(false);
+        assert_eq!(p.decide(0, 2., 6), Action::Verify);
+    }
+
+    #[test]
+    fn adaptive231_respects_last_row_and_invalid_confidence() {
+        let mut p = Policy {
+            reach_limit: Some(0.75),
+            sparse228: 1,
+            adaptive231: Some(Adaptive231::default()),
+            ..Policy::default()
+        };
+        assert_eq!(p.decide(0, f32::NAN, 1), Action::Omit);
+        for n in 1..=MAX_ARC_DRAFT {
+            for i in 0..n {
+                let expected = if i + 1 == n {
+                    Action::Verify
+                } else {
+                    Action::Extend
+                };
+                assert_eq!(p.decide(i, 30., n), expected);
+            }
+        }
+    }
 
     #[test]
     fn sparse228_calibrates_only_with_both_long_and_sparse() {

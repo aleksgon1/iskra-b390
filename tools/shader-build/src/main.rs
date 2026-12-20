@@ -1,6 +1,10 @@
 use spirv_builder::{Capability, SpirvBuilder};
+mod qsa231;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if let Some(dir) = std::env::var_os("ISKRA_QSA231_OUT") {
+        return qsa231::build(std::path::Path::new(&dir));
+    }
     let root = std::env::var_os("ISKRA_SHADER_SRC")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shaders"));

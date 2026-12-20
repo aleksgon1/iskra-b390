@@ -12,7 +12,25 @@ fn entry(kernel: &'static str) -> &'static str {
 }
 
 fn key(split: bool, kernel: &'static str) -> &'static str {
-    if split { entry(kernel) } else { "" }
+    if split || kernel == "qsa_score231" {
+        entry(kernel)
+    } else {
+        ""
+    }
+}
+
+// This optional program is embedded in the executable, so existing 227-module
+// manifests and the snapshots keyed on them retain their original identity.
+fn qsa231_code(_dir: Option<&Path>) -> Result<Vec<u32>> {
+    // Only the separate shader benchmark can opt into a freshly built module.
+    #[cfg(test)]
+    if let Some(root) = _dir
+        && root.join("qsa_score231.spv").is_file()
+    {
+        return split_code(root, "qsa_score231");
+    }
+    let bytes = include_bytes!("../../dist/qsa_score231.spv");
+    Ok(ash::util::read_spv(&mut Cursor::new(&bytes[..]))?)
 }
 
 fn split_code(dir: &Path, name: &str) -> Result<Vec<u32>> {
@@ -61,6 +79,7 @@ impl<'a> Modules<'a> {
                 continue;
             }
             let code = match dir {
+                _ if name == "qsa_score231" => qsa231_code(dir)?,
                 Some(root) => split_code(root, name)?,
                 None => shader()?,
             };
@@ -136,6 +155,8 @@ fn module_keys_preserve_real_entries_and_deduplicate_aliases() {
         HashSet::from(["main", "multi_mv", "multi_mv32"])
     );
     assert_eq!(keys(false), HashSet::from([""]));
+    assert_eq!(key(false, "qsa_score231"), "qsa_score231");
+    assert_eq!(qsa231_code(None).unwrap()[0], 0x07230203);
     for invalid in ["", "../main", "C:\\main", "main.spv", "a/b"] {
         assert!(split_code(Path::new("."), invalid).is_err());
     }

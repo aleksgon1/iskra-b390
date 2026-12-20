@@ -38,7 +38,6 @@ pub struct Kv {
 }
 
 impl Kv {
-    #[cfg(feature = "vulkan")]
     pub(crate) fn len(&self) -> usize {
         self.len
     }

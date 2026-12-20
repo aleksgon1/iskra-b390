@@ -5,6 +5,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
+rspirv = "0.13"
 spirv-builder = { version = "=0.10.0", default-features = false, features = ["use-installed-tools"] }
 
 [workspace]

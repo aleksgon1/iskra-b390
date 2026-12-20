@@ -4,6 +4,24 @@ use super::*;
 use std::collections::HashMap;
 mod compile;
 
+// No commands have been recorded yet. During pipeline compilation the
+// caller owns the initialized buffer table exclusively and can only fill
+// disjoint host-visible regions. Both tasks must finish before recording.
+pub(crate) struct InitialBanks<'a>(&'a mut [Region]);
+pub(crate) trait Preload {
+    fn fill(
+        &mut self,
+        banks: &mut InitialBanks<'_>,
+        compiled: &std::sync::atomic::AtomicBool,
+    ) -> Result<()>;
+}
+#[cfg(windows)]
+impl InitialBanks<'_> {
+    pub(crate) fn targets(&mut self, slots: [Slot; 3]) -> Result<[&mut [u8]; 3]> {
+        Sequence::checked_targets(self.0, slots)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Slot(pub usize);
 impl Slot {
@@ -242,6 +260,15 @@ impl Sequence {
         ops: &[Op],
         starts: &[usize],
     ) -> Result<Self> {
+        Self::record_with_preload(gpu, resources, ops, starts, None)
+    }
+    pub(crate) fn record_with_preload(
+        gpu: &Gpu,
+        resources: Vec<Resource<'_>>,
+        ops: &[Op],
+        starts: &[usize],
+        preload: Option<&mut dyn Preload>,
+    ) -> Result<Self> {
         ensure!(
             starts.first() == Some(&0)
                 && starts.windows(2).all(|w| w[0] < w[1])
@@ -430,7 +457,28 @@ impl Sequence {
                 )?;
                 seq.clocks.resize(n, 0);
             }
-            seq.compile(ops)?;
+            if let Some(preload) = preload {
+                use std::sync::atomic::{AtomicBool, Ordering};
+                let mut buffers = std::mem::take(&mut seq.buffers);
+                let compiled = AtomicBool::new(false);
+                std::thread::scope(|scope| -> Result<()> {
+                    let compiler = std::thread::Builder::new()
+                        .name("arc-compile".into())
+                        .spawn_scoped(scope, || {
+                            let r = seq.compile(ops);
+                            compiled.store(true, Ordering::Release);
+                            r
+                        })?;
+                    let fills = preload.fill(&mut InitialBanks(&mut buffers), &compiled);
+                    compiler
+                        .join()
+                        .map_err(|_| anyhow::anyhow!("pipeline worker failed"))??;
+                    fills
+                })?;
+                seq.buffers = buffers;
+            } else {
+                seq.compile(ops)?;
+            }
             let overlap = std::env::var_os("ISKRA_STRICT_BARRIERS").is_none();
             let mut query = 0u32;
             let mut cmd = seq.commands[0];
@@ -623,7 +671,11 @@ impl Sequence {
     // submission out until all three uploads and any fallback have joined.
     #[cfg(windows)]
     pub(crate) fn expert_targets(&mut self, slots: [Slot; 3]) -> Result<[&mut [u8]; 3]> {
-        let regions = slots.map(|s| &self.buffers[s.0]);
+        Self::checked_targets(&mut self.buffers, slots)
+    }
+    #[cfg(windows)]
+    fn checked_targets(buffers: &mut [Region], slots: [Slot; 3]) -> Result<[&mut [u8]; 3]> {
+        let regions = slots.map(|s| &buffers[s.0]);
         for (i, r) in regions.iter().enumerate() {
             ensure!(r.cpu_access && r.len > 0 && !r.data.mapped.is_null());
             let end = r

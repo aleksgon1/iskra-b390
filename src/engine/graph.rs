@@ -163,7 +163,13 @@ impl Plan {
             push: push.to_owned(),
         })
     }
-    fn compile(&self, m: &Qwen4Exec, off: &Offload, starts: &[usize]) -> Result<Sequence> {
+    fn compile(
+        &self,
+        m: &Qwen4Exec,
+        off: &Offload,
+        starts: &[usize],
+        preload: Option<&mut dyn crate::gpu::sequence::Preload>,
+    ) -> Result<Sequence> {
         let resources = self
             .resources
             .iter()
@@ -187,7 +193,7 @@ impl Plan {
                 })
             })
             .collect::<Result<Vec<_>>>()?;
-        Sequence::record(&off.device, resources, &self.ops, starts)
+        Sequence::record_with_preload(&off.device, resources, &self.ops, starts, preload)
     }
 }
 pub(crate) struct Decoder {
@@ -871,7 +877,7 @@ impl Decoder {
         };
         // Split each finished program at the actual FFN barriers. Sparse
         // segments can start at a different layer after each QSA call.
-        let streaming = if sparse_stream {
+        let mut streaming = if sparse_stream {
             let sparse = sparse.as_ref().context("missing streamed sparse profile")?;
             let sources = sparse.stream_sources(&streamed, starts.len())?;
             Some(stream::Stream::plan(
@@ -886,7 +892,8 @@ impl Decoder {
         } else {
             streaming
         };
-        let seq = p.compile(m, off, &starts)?;
+        let preload = streaming.as_mut().and_then(stream::Stream::preloader);
+        let seq = p.compile(m, off, &starts, preload)?;
         eprintln!(
             "Граф Arc · {} слоёв · {} операций · {:.1} МиБ дополнительных буферов",
             40 - first,
@@ -1108,6 +1115,9 @@ impl Decoder {
         self.import_mode(st, false);
     }
     fn import_mode(&mut self, st: &State, sparse: bool) {
+        if let Some(s) = &mut self.sparse {
+            s.invalidate_gpu231();
+        }
         self.sparse_active = sparse;
         if let Some(tail) = &mut self.recent {
             tail.clear();

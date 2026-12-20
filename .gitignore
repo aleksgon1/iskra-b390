@@ -16,5 +16,6 @@
 !results/long227-*.jsonl
 !results/long229-*.jsonl
 !results/long230-*.jsonl
+!results/long231-*.jsonl
 .vscode/
 .idea/

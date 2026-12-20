@@ -2,7 +2,9 @@
 //! Never uses another request's output. A match only provides candidates.
 use super::{MAX_ARC_DRAFT, MAX_LOOKUP, eos};
 
+mod prompt231;
 mod suffix;
+pub(super) use prompt231::Prompt;
 pub(super) use suffix::Index;
 
 // The exact match includes the current token. Keep the existing vetted
