@@ -494,10 +494,15 @@ fn graph_placement(gpu: &serde_json::Value, streamed: usize, split: bool) -> boo
 // are valid even if the arena is still warm from an earlier session.
 #[cfg(feature = "vulkan")]
 fn graph_stream_counters(graph: &serde_json::Value, n: usize, rows: usize) -> bool {
+    (n == 0 || rows.is_multiple_of(16)) && stream_calls_match(graph, n, rows, rows / 16)
+}
+
+#[cfg(feature = "vulkan")]
+fn stream_calls_match(graph: &serde_json::Value, n: usize, rows: usize, calls: usize) -> bool {
     if n == 0 {
         return graph["expert_stream"].is_null();
     }
-    if !(2..=crate::device::sparse_stream_limit()).contains(&n) || !rows.is_multiple_of(16) {
+    if !(2..=crate::device::sparse_stream_limit()).contains(&n) {
         return false;
     }
     let stream = &graph["expert_stream"];
@@ -523,7 +528,7 @@ fn graph_stream_counters(graph: &serde_json::Value, n: usize, rows: usize) -> bo
         return false;
     }
     let misses: u64 = per_layer.iter().filter_map(|v| v.as_u64()).sum();
-    exact("layer_calls", rows as u64 / 16)
+    exact("layer_calls", calls as u64)
         && exact("layer_routes", routes)
         && stream["misses"] == misses
         && stream["hits"] == total - misses
@@ -531,6 +536,34 @@ fn graph_stream_counters(graph: &serde_json::Value, n: usize, rows: usize) -> bo
             .checked_mul(13 << 17)
             .is_some_and(|b| stream["copy_bytes"] == b)
         && graph["sparse"]["tuned"]["prompt_calls"][15] == (rows.saturating_sub(2048) / 16) as u64
+}
+
+// graph_input emits full batches of 16, then splits a 9..15 tail as
+// 8 + remainder. A single final row goes through the scalar program.
+#[cfg(feature = "vulkan")]
+fn dense_shape230(rows: usize) -> (usize, usize) {
+    let full = rows / 16;
+    match rows % 16 {
+        0 => (full, 16),
+        n @ 1..=8 => (full + 1, n),
+        n => (full + 2, n - 8),
+    }
+}
+
+#[cfg(all(test, feature = "vulkan"))]
+#[test]
+fn dense_tail_matches_prompt_schedule() {
+    for rows in 16..2048 {
+        let mut left = rows;
+        let (mut calls, mut last) = (0, 0);
+        while left != 0 {
+            let n = left.min(16);
+            last = if (9..16).contains(&n) { 8 } else { n };
+            left -= last;
+            calls += 1;
+        }
+        assert_eq!(dense_shape230(rows), (calls, last));
+    }
 }
 
 #[cfg(feature = "vulkan")]
@@ -716,6 +749,41 @@ impl Qwen4Exec {
         }
         graph_placement(&gpu, off.stream_layers, crate::device::split225())
             .then(|| (gpu["graph"].take(), off.stream_layers))
+    }
+
+    #[cfg(feature = "vulkan")]
+    pub(crate) fn dense_cache_mode230(&self, rows: usize, mode: &str) -> Option<String> {
+        let (_, layers) = self.snapshot_graph()?;
+        let banks = crate::device::split225();
+        Some(format!(
+            "arc-dense-v1;rows={rows};stream={layers};banks={banks};{mode}"
+        ))
+    }
+
+    #[cfg(feature = "vulkan")]
+    pub(crate) fn validate_dense230(&mut self, ids: &[u32]) -> Result<()> {
+        let rows = ids.len();
+        let (calls, last) = dense_shape230(rows);
+        let (graph, streamed) = self
+            .snapshot_graph()
+            .context("Нет полного графа для снимка")?;
+        ensure!(
+            (16..2048).contains(&rows)
+                && self.history() == ids
+                && graph["prompt_batch_calls"][15] == (rows / 16) as u64
+                && stream_calls_match(&graph, streamed, rows, calls),
+            "Неполный ввод документа через граф Arc"
+        );
+        let decoder = self
+            .gpu
+            .as_mut()
+            .and_then(|off| off.graph.as_mut())
+            .context("Нет графа Arc")?;
+        ensure!(
+            decoder.exported_row_matches(last, &self.hidden, &self.logits, &self.mtp_residual),
+            "Неполное состояние графа для кэша документа"
+        );
+        Ok(())
     }
 
     #[cfg(feature = "vulkan")]

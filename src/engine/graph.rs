@@ -1148,8 +1148,18 @@ impl Decoder {
         logits: &[f32],
         residual: &[f32],
     ) -> bool {
+        self.exported_row_matches(16, hidden, logits, residual)
+    }
+    pub(super) fn exported_row_matches(
+        &mut self,
+        width: usize,
+        hidden: &[f32],
+        logits: &[f32],
+        residual: &[f32],
+    ) -> bool {
         if self.enabled
-            || self.committed != 15
+            || !(1..=16).contains(&width)
+            || self.committed != width - 1
             || self.max_n != 16
             || hidden.len() != 2048
             || logits.is_empty()
@@ -1165,7 +1175,10 @@ impl Decoder {
             if !self.states.contains_key(&key) {
                 return false;
             }
-            let Some(actual) = self.state(key).get(15 * row.len()..16 * row.len()) else {
+            let Some(actual) = self
+                .state(key)
+                .get((width - 1) * row.len()..width * row.len())
+            else {
                 return false;
             };
             if !row

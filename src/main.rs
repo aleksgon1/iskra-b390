@@ -614,6 +614,26 @@ fn document_tile(len: usize, boundary: usize) -> Option<usize> {
     (aligned >= 2064 && boundary < len).then_some(aligned)
 }
 
+// Preserve the exact document cut, including a final partial tile.
+#[cfg(feature = "vulkan")]
+fn dense_document230(len: usize, boundary: usize) -> bool {
+    boundary < len && (16..2048).contains(&boundary)
+}
+
+#[cfg(all(test, feature = "vulkan"))]
+#[test]
+fn dense_cache_excludes_question_and_sparse_regions() {
+    for n in 0..=2065 {
+        let enabled = dense_document230(n + 1, n);
+        assert_eq!(enabled, (16..2048).contains(&n));
+        if enabled {
+            assert!(document_tile(n + 1, n).is_none());
+        }
+        assert!(!dense_document230(n, n));
+        assert!(!dense_document230(n.saturating_sub(1), n));
+    }
+}
+
 #[cfg(all(test, feature = "vulkan"))]
 #[test]
 fn complete_tiles_never_save_part_of_the_question() {
@@ -851,12 +871,35 @@ fn generate(
         }
         if graph_doc.is_none() {
             let t = Instant::now();
-            let restored = session.restore_prefix(
-                path,
-                &ids[..boundary],
-                &mode,
-                args.graph && args.elastic,
-            )?;
+            #[cfg(feature = "vulkan")]
+            let dense = if doc_mode && dense_document230(ids.len(), boundary) {
+                session.dense_cache_mode230(boundary, &document_mode(&mode, args))
+            } else {
+                None
+            };
+            #[cfg(not(feature = "vulkan"))]
+            let dense: Option<String> = None;
+            let restored = if let Some(key) = &dense {
+                let n = session.restore_prefix(path, &ids[..boundary], key, true)?;
+                ensure!(
+                    n.is_none_or(|n| n == 0 || n == boundary),
+                    "Неверная граница кэша документа"
+                );
+                n
+            } else {
+                None
+            };
+            // An ordinary g229 snapshot has its own cut and arithmetic.
+            // Only a different identity may fall back. Never mask corruption.
+            let restored = match restored {
+                Some(n) => Some(n),
+                None => session.restore_prefix(
+                    path,
+                    &ids[..boundary],
+                    &mode,
+                    args.graph && args.elastic,
+                )?,
+            };
             require_restore(required, restored)?;
             disk_reused = restored.unwrap_or(0);
             cache_s += t.elapsed().as_secs_f64();
@@ -869,13 +912,33 @@ fn generate(
                 if capture {
                     session.capture_draft_prefix(ids.len());
                 }
-                pre_s += feed(session, &ids[..boundary], args.chunk)?;
+                #[cfg(feature = "vulkan")]
+                let fast = if dense.is_some()
+                    && std::env::var_os("ISKRA_DENSE230").is_some_and(|s| s == "1")
+                {
+                    let start = Instant::now();
+                    let used = session.graph_input(&ids[..boundary])?;
+                    if used {
+                        session.end_fast_decode();
+                        session.validate_dense230(&ids[..boundary])?;
+                        doc_prefix = Some((boundary, start.elapsed().as_secs_f64()));
+                    }
+                    pre_s += start.elapsed().as_secs_f64();
+                    used
+                } else {
+                    false
+                };
+                #[cfg(not(feature = "vulkan"))]
+                let fast = false;
+                if !fast {
+                    pre_s += feed(session, &ids[..boundary], args.chunk)?;
+                }
                 ensure!(
                     !session.gpu_metrics().is_some_and(|d| d["failed"] == true),
                     "Сбой GPU при обработке документа, кэш не записан"
                 );
                 let t = Instant::now();
-                session.save_prefix(path, &mode)?;
+                session.save_prefix(path, dense.as_deref().filter(|_| fast).unwrap_or(&mode))?;
                 cache_s += t.elapsed().as_secs_f64();
                 saved = boundary;
             }

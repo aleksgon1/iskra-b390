@@ -2,7 +2,7 @@
 name = "iskra"
 version = "0.5.10-dev"
 edition = "2024"
-default-run = "long229"
+default-run = "long230"
 
 [features]
 default = ["vulkan"]
@@ -18,7 +18,7 @@ name = "baseline"
 path = "bench/baseline.rs"
 
 [[bin]]
-name = "long229"
+name = "long230"
 path = "src/main.rs"
 
 [dependencies]
